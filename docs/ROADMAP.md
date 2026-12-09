@@ -57,7 +57,7 @@ Tiroteos (08-12, 🖥️, **sin ver aún en la Vita**): puertas, escombros y lí
 **Trabajo en el motor**
 - ⬜ Tiroteos: pasar de 30-50 a 60 imágenes (dibujo 7-9 ms, de ellos 3,5-6 en eventos Draw).
 - ⬜ VRAM: solo 0,9 MB libres. Soltar las texturas de los menús durante la partida.
-- ⬜ Entrada a sala: 0,2-0,9 s (`mp_grid_add_instances`).
+- ⬜ Entrada a sala: tras morir, `rm_2` 205 → 154 ms y `rm_19_manufactory` 465 → 340 ms (rejilla de caminos recordada por caja, 08-12, 🖥️ idéntico y visto en la Vita). La primera entrada sigue en 0,4-0,5 s.
 - ⬜ `effect_create_above`, único efecto que no se dibuja.
 
 **Pruebas pendientes**

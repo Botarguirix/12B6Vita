@@ -172,10 +172,23 @@ static void zona(const Rejilla& r, double l, double t, double rr, double b, int&
 VS_FN(mp_grid_clear_rectangle) { if (auto* r = rej(a[0])) { int x0, y0, x1, y1; zona(*r, a[1].num(), a[2].num(), a[3].num(), a[4].num(), x0, y0, x1, y1); for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) r->d[x * r->h + y] = 0; } return Value(); }
 VS_FN(mp_grid_add_instances) {
     auto* r = rej(a[0]); if (!r) return Value(); bool prec = a[2].truthy();
+    // Al reiniciar la sala (morir) casi todas las cajas vuelven iguales (solo algunas giran al azar): las casillas que toca cada una dependen
+    // solo de su geometria y de la rejilla, asi que se recuerdan por caja. Marcar una casilla ya marcada no cambia nada: mismo resultado
+    static std::unordered_map<uint64_t, std::vector<int>> memo;
+    if (memo.size() > 6000) memo.clear();
+    const double pr[7] = {r->x, r->y, r->cw, r->ch, (double)r->w, (double)r->h, prec ? 1.0 : 0.0};
+    uint64_t h0 = 1469598103934665603ull; for (size_t k = 0; k < sizeof pr; k++) h0 = (h0 ^ ((const unsigned char*)pr)[k]) * 1099511628211ull;
     g.eachTarget(a[1].num(), c, [&](Instance* i) {
         if (!i->active || g.maskOf(i) < 0) return false;
-        double l, t, rr, b; g.bbox(i, l, t, rr, b); int x0, y0, x1, y1; zona(*r, l, t, rr, b, x0, y0, x1, y1);
-        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) { int& q = r->d[x * r->h + y]; if (q >= 0 && (!prec || g.rectInInstance(i, r->x + x * r->cw, r->y + y * r->ch, r->x + (x + 1) * r->cw - 1, r->y + (y + 1) * r->ch - 1, true))) q = -1; }
+        const double q[8] = {(double)i->x, (double)i->y, (double)i->xscale, (double)i->yscale, (double)i->angle, (double)i->sprite, std::floor((double)i->image_index), (double)g.maskOf(i)};
+        uint64_t h = h0; for (size_t k = 0; k < sizeof q; k++) h = (h ^ ((const unsigned char*)q)[k]) * 1099511628211ull;
+        auto it = memo.find(h);
+        if (it == memo.end()) {
+            std::vector<int> cel; double l, t, rr, b; g.bbox(i, l, t, rr, b); int x0, y0, x1, y1; zona(*r, l, t, rr, b, x0, y0, x1, y1);
+            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (!prec || g.rectInInstance(i, r->x + x * r->cw, r->y + y * r->ch, r->x + (x + 1) * r->cw - 1, r->y + (y + 1) * r->ch - 1, true)) cel.push_back(x * r->h + y);
+            it = memo.emplace(h, std::move(cel)).first;
+        }
+        for (int k : it->second) r->d[k] = -1;
         return false;
     });
     return Value();
