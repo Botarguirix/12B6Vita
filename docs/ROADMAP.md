@@ -21,9 +21,11 @@ Memoria: 70 MB de heap, 115 MB de texturas, VRAM libre 0,9 MB y 76 MB libres en 
 - Plantas, suelos, paredes y rocas quietas no entran en el paso (sin efecto en el juego).
 - Botellas, sillas, mesas, tejados, aves y moscas duermen a más de 500 px de la vista. Con trenes, balsa o diligencia, nadie duerme.
 - Enemigos lejanos que no han visto al jugador: un paso sí y otro no.
-- Huellas, vapor y escombros fuera de la vista se borran; como mucho 70 escombros.
+- Huellas, vapor y escombros fuera de la vista se borran; como mucho 40 escombros.
 - Como mucho 2 búsquedas de camino por paso en los eventos Step.
 - Vita: sombras con un tercio de las capas (`gSombraPaso = 3`); se nota un leve escalonado.
+- Puertas: sus pruebas de choque solo se hacen si giraron más de 5 grados (mismo resultado).
+- Escombros en vuelo: sombra en C++ con capas juntadas, como las demás.
 - Se salta una imagen solo si el retraso acumulado pasa de 9 ms.
 
 Con los atajos apagados, huellas e imagen idénticas en 7 salas. Con ellos: tutorial hasta la segunda sala y las 130 salas base, sin cierres (🖥️).
@@ -39,6 +41,8 @@ Steam 410110, build 3612466, carpeta `12ibt6Low`. `data.win`: 157 691 986 bytes,
 - Las 130 salas del juego base (desde `mine_1`) cargan y corren 100 pasos sin cerrarse. Eso no prueba que se puedan completar.
 - El juego cierra las salas del DLC si no está comprado: el motor responde que no lo está.
 - `scr_mb` y `o_box_Draw_0` (sombras) en C++: huellas e imagen idénticas en `rm_32_alamo` y `rm_19_manufactory`. Dibujo en PC: de 2,6 a 2,35 ms y de 2,9 a 2,4 ms.
+
+Tiroteos (08-12, 🖥️, **sin ver aún en la Vita**): puertas, escombros y líneas de texto recordadas. Huellas e imagen iguales al programa anterior en 4 salas con tiroteo; con el límite de 40 escombros cambian las huellas en 2, como se esperaba. `work/compara2.sh` lo repite. Programa anterior en `build/vita_antes/` para medir antes y después.
 
 ## Texto y botones (08-12)
 - Letra un 25 % mayor y globos un 40 % (`gTextoK`, `gfx::lupa`); 280 letras o más, a su tamaño. `save/textooriginal` lo quita.
@@ -68,6 +72,10 @@ Steam 410110, build 3612466, carpeta `12ibt6Low`. `data.win`: 157 691 986 bytes,
 Ya aplicado, con resultado idéntico: recorte con la vista inclinada (era lo más caro), sombras y suelo en C++, respuesta recordada de las colisiones, saltos por distancia en máscaras giradas, vecinas de huellas, sin los ganchos de Valdis y pasos sin imagen más ligeros.
 
 Versión nativa (personal, no compartir): `build/pc/vsaot work/out/vsdata/game.vsd build/aot_gen 6000` y compilar en `build/vita_aot` con `-DVS_AOT=ON`. Prueba en WSL: `EB=build/vita_aot EBOOT=1 bash tools/vita/prueba.sh t3 35 20 20 20`. Comparar siempre antes con `tools/compara.sh`: 7 salas, 525 huellas e imágenes idénticas al original (🖥️).
+
+Medir por script en la Vita: `save/profphase` (deja el código nativo). `save/prof` **lo apaga** y mide el juego interpretado: no usarlo para decidir. Cualquiera de los dos frena mucho (15-20 imágenes): solo sirve para ordenar.
+
+Tiroteo en `rm_2` con `profphase` (08-12, ms por imagen, inflados): `o_player_Draw_73` (marcador y diálogo) 1,8 · `o_enemy_Step` 1,8 · `o_player_Draw_0` 1,4 · `o_garbage_Draw` 1,3 · `o_enemy_Alarm_1` 1,1 · `o_enemy_gun_Step` 1,0 · `o_door_Step` 1,0. Ninguno domina.
 
 ## Controles (en la consola solo se han probado con mando programado)
 Sticks: mover y apuntar · L amartillar · R disparar · ✕ acción · ○ cambiar arma · □ recargar (según los botones que define el juego) · panel trasero: izquierda autoapuntar, derecha dinamita · SELECT dinamita · START pausa · pantalla táctil = ratón.

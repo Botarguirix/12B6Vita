@@ -416,12 +416,18 @@ void Game::drawText(double x, double y, const std::string& s0, double xs, double
     const std::string& s = al ? *al : s0;
     const RFont& f = gFonts[fontCur];
     if (f.mapa && gTextoK != 1 && (w > 0 || !gTextoSoloParrafo)) { xs *= gTextoK; ys *= gTextoK; if (w > 0) w /= gTextoK; }   // 12B6: letra mas grande (la separacion crece con ella)
-    std::vector<std::string> lines;
-    splitLines(f, s, w, lines);
+    // lineas y anchos recordados: partir un parrafo mide la frase una y otra vez, y el marcador la pide en cada imagen
+    struct Partido { std::vector<std::string> l; std::vector<double> a; };
+    static std::unordered_map<std::string, Partido> memo;
+    std::string clave = s; clave.append(1, ' '); const int k0[2] = {fontCur, altOn() ? gAltBuiltStyle + 1 : 0}; clave.append((const char*)k0, sizeof k0); clave.append((const char*)&w, sizeof w);
+    if (memo.size() > 300) memo.clear();
+    Partido& pa = memo[clave];
+    if (pa.l.empty()) { splitLines(f, s, w, pa.l); for (auto& l : pa.l) pa.a.push_back(textLineWidth(f, l, 0, l.size())); }
+    const std::vector<std::string>& lines = pa.l;
     double lh = sep > 0 ? sep : f.lineH;
     double totalH = lh * lines.size();
     if (f.mapa && gTextoK > 1 && viewsEnabled && std::fabs(ang) < 8 && drawValign == 0) { const double fin = views[0].yview + views[0].hview, sob = y + totalH * ys - fin; if (y < fin && sob > 0 && sob < totalH * ys * (1 - 1 / gTextoK) + lh * ys * 0.6) y -= sob; }   // ampliado no cabia por abajo
-    double maxW = 0; for (auto& l : lines) maxW = std::max(maxW, textLineWidth(f, l, 0, l.size()));
+    double maxW = 0; for (double a : pa.a) maxW = std::max(maxW, a);
     // Momodora (GR_Text_Draw): las mitades son division ENTERA; con 7,5 las letras caian en medio pixel y perdian una fila o columna
     auto mitad = [](double v) { return gMomoDraw ? std::trunc(v / 2) : v / 2; };
     double yoff = drawValign == 1 ? -mitad(totalH) : drawValign == 2 ? -totalH : 0;
@@ -482,7 +488,7 @@ void Game::drawText(double x, double y, const std::string& s0, double xs, double
     const bool unColor = c1 == c2 && c2 == c3 && c3 == c4;
     for (size_t li = 0; li < lines.size(); li++) {
         const std::string& l = lines[li];
-        double lw = textLineWidth(f, l, 0, l.size());
+        double lw = pa.a[li];
         double cx = drawHalign == 1 ? -mitad(lw) : drawHalign == 2 ? -lw : 0;
         double cy = yoff + li * lh;
         decodeUtf8(l, cps);

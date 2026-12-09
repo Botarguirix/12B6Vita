@@ -307,7 +307,7 @@ void duerme(Game& g) {
         for (const char* n : {"o_table", "o_cupboard", "o_piano", "o_fireplace", "o_bottle_1", "o_bottle_2", "o_chair_1", "o_chair_3", "o_jug", "o_jug_2", "o_bag_1", "o_bag_2", "o_roof", "o_fauna", "o_kook_board", "o_cook_chan", "o_boards_1", "o_bible", "o_bar_cup", "o_pliers", "o_plate"})
             if (int b = ob(n); b >= 0) for (size_t o = 0; o < cl.size(); o++) if (g.isA[o][b] && cl[o] != INERTE) cl[o] = LEJOS;
         if (int b = ob("o_fly"); b >= 0) cl[b] = MOSCA; if (int b = ob("o_trail"); b >= 0) cl[b] = HUELLA; if (int b = ob("o_cook_steam"); b >= 0) cl[b] = VAPOR;
-        for (const char* n : {"o_garbage", "o_glass_part", "o_bottle_part", "o_hylz", "o_sh_hylz", "o_iron_part", "o_rock_part", "o_senin", "o_feather"}) if (int b = ob(n); b >= 0) cl[b] = RESTO;   // escombros y casquillos: parados no hacen nada; como mucho 70
+        for (const char* n : {"o_garbage", "o_glass_part", "o_bottle_part", "o_hylz", "o_sh_hylz", "o_iron_part", "o_rock_part", "o_senin", "o_feather"}) if (int b = ob(n); b >= 0) cl[b] = RESTO;   // escombros y casquillos: parados no hacen nada; como mucho 40
         for (const char* n : {"o_enemy_gun", "o_body", "o_legs_drawner"}) if (int b = ob(n); b >= 0) for (size_t o = 0; o < cl.size(); o++) if (g.isA[o][b]) cl[o] = SUYO;
         if (int b = ob("o_enemy"); b >= 0) for (size_t o = 0; o < cl.size(); o++) if (g.isA[o][b]) cl[o] = ENEMIGO;
         for (size_t k = 0; k < g.d.varNames.size(); k++) { if (g.d.varNames[k] == "have_target") vObj = (int)k; if (g.d.varNames[k] == "hp") vHp = (int)k; }
@@ -317,7 +317,7 @@ void duerme(Game& g) {
     bool viaja = false; for (int m : mueve) if (m >= 0 && !g.instancesOf(m).empty()) viaja = true;   // trenes, balsa y diligencia mueven el escenario: nadie duerme
     const ViewState& v = g.views[0]; const double x0 = v.xview - 500, x1 = v.xview + v.wview + 500, y0 = v.yview - 500, y1 = v.yview + v.hview + 500; static int sala = -1, desde = 0; if (sala != g.room) { sala = g.room; desde = g.frame; }
     const bool listo = !viaja && g.viewsEnabled && g.frame > desde + 60;
-    int restos = 0; if (listo && !(g.frame & 15)) { for (auto& p : g.insts) restos += p->alive && p->obj >= 0 && cl[p->obj] == RESTO; if (restos > 70) for (auto& p : g.insts) if (restos > 70 && p->alive && p->obj >= 0 && cl[p->obj] == RESTO) { g.destroyInstance(p.get(), false); restos--; } }
+    int restos = 0; if (listo && !(g.frame & 15)) { for (auto& p : g.insts) restos += p->alive && p->obj >= 0 && cl[p->obj] == RESTO; if (restos > 40) for (auto& p : g.insts) if (restos > 40 && p->alive && p->obj >= 0 && cl[p->obj] == RESTO) { g.destroyInstance(p.get(), false); restos--; } }
     for (auto& p : g.insts) {   // cada instancia se revisa uno de cada 8 pasos
         Instance* i = p.get(); if (((i->id + g.frame) & 7) || i->obj < 0 || !cl[i->obj] || !i->alive) continue;
         const int c = cl[i->obj]; uint8_t d = 0;
@@ -341,8 +341,35 @@ bool i_lejos(Game& g, const Instance* i) {
 // scr_chance_value: el Draw del jugador la llama ~140 veces por frame y no usa el resultado
 static int gAzar = -1, gJugadorDraw = -1;
 static Value azar(Game& g, Ctx& c, Value* a, int n) { if (gAtajos && g.curCode == gJugadorDraw) return Value(1.0); return g.call(gAzar, c, a, n); }
+// o_door, Step: sus pruebas de choque solo sirven para sonar si la puerta giro mas de 5 grados. Si no, se responden sin mirar (mismo resultado)
+static BuiltinFn gChoque = nullptr; static int gPuertaStep = -1, gPrevAng = -1;
+static Value choquePuerta(Game& g, Ctx& c, Value* a, int n) {
+    if (gAtajos && g.curCode == gPuertaStep && c.self) { const Value* p = c.self->vars.get(gPrevAng); if (p && std::fabs(p->num() - (double)c.self->angle) <= 5) return Value(0.0); }
+    return gChoque(g, c, a, n);
+}
+// o_garbage, Draw (escombros en vuelo): la sombra con las capas juntadas, como scr_mb
+static int gNatResto = -1;
+static Value natResto(Game& g, Ctx& c, Value*, int) {
+    Instance* s = c.self; if (!s) return Value(); static int vS = -1, vX, vY, vCol, vQ, vLen, vI;
+    if (vS < 0) { auto q = [&](const char* t) { for (size_t k = 0; k < g.d.varNames.size(); k++) if (g.d.varNames[k] == t) return (int)k; return 0; }; vX = q("shadx"); vY = q("shady"); vCol = q("col"); vQ = q("quality"); vLen = q("len"); vI = q("i"); vS = q("shad"); }
+    const Value* sh = s->vars.get(vS);
+    if (sh && sh->truthy() && s->speed > 0) {
+        const ViewState& v = g.views[0]; if (s->x < v.xview - 1200 || s->x > v.xview + v.wview + 1200 || s->y < v.yview - 1200 || s->y > v.yview + v.hview + 1200) return Value();
+        if (s->sprite >= 0 && s->sprite < (int)g.sprites.size() && g.sprites[s->sprite].valid) {
+            const double sx = g.globals[vX].num(), sy = g.globals[vY].num(); const uint32_t k = (uint32_t)g.globals[vCol].num() & 0xFFFFFF;
+            if (g.globals[vQ].num() == 1) {
+                const Value* pl = s->vars.get(vLen); const int len = pl ? std::min(63, (int)std::floor(pl->num())) : 0; double libre = 1; int junta = 0, nc = 0; std::pair<int, double> capas[64];
+                for (int i = 0; i <= len; i++) { libre *= 1 - 0.4 / (1 + i); if (++junta >= gSombraPaso || i == len) { capas[nc++] = {i, 1 - libre}; libre = 1; junta = 0; } }
+                drawSombra(g, s->sprite, s->image_index, s->x, s->y, s->xscale, s->yscale, s->angle, k, sx, sy, capas, nc);
+                s->vars[vI] = Value((double)(std::max(-1, len) + 1));   // el original deja aqui el contador
+            } else g.drawSpriteFrame(s->sprite, s->image_index, s->x - 6, s->y - 9, s->xscale, s->yscale, s->angle, k, 0.2 * s->alpha);
+        }
+    }
+    g.drawInstanceDefault(s); return Value();
+}
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
+    if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
     if (gNatCaja < 0) return;
     if (auto it = g.d.objByName.find("o_trail"); it != g.d.objByName.end() && g.collisionPairs[it->second] == std::vector<int>{it->second}) gObjHuella = it->second;
     gSoloSombra.assign(g.d.objects.size(), 0);
@@ -360,6 +387,9 @@ void ponNativos(Game& g, bool si) {
     if (std::getenv("VS_TEXTO1") || testFileExists(g.saveDir, "textooriginal")) gTextoK = 1;
     for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "scr_mb") { g.funcs[i] = natMb; g.funcScript[i] = -1; }
         else if (g.d.functions[i] == "scr_chance_value") { gAzar = g.funcScript[i]; g.funcs[i] = azar; } else if (g.d.functions[i] == "scr_bubble_message") { gGlobo[0] = g.funcScript[i]; g.funcs[i] = globo0; } else if (g.d.functions[i] == "talk_message") { gGlobo[1] = g.funcScript[i]; g.funcs[i] = globo1; } else if (g.d.functions[i] == "scr_dialog") { gDialogo = g.funcScript[i]; g.funcs[i] = dialogo; }
+    for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i;
+    if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
 }
 } // namespace vs
