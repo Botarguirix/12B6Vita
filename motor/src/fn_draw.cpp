@@ -57,6 +57,7 @@ static void frameQuadCS(const SFrame& f, double ox, double oy, double x, double 
     gfx::quad(f.tex, xy, uv, c, (float)alpha);
 }
 
+extern int gSprBotonLR; bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double ys, double alpha);
 int gBarraSpr = -1; bool gBarraLogros = false; void momoBarraLogros(Game& g, double x, double y, bool elegida);   // logros.cpp
 // Esquina mas lejana del origen en cualquier frame (sin escala): circulo que contiene el sprite con cualquier giro
 double spriteRadio(const Game& g, int spr) {
@@ -109,6 +110,7 @@ void Game::drawSpriteFrame(int spr, double sub, double x, double y, double xs, d
         else if (fi == 5) momoBarraLogros(*this, 249, y, gBarraLogros);
     }
     if (fueraDeCamara(*this, spr, x, y, xs, ys, alpha)) return;
+    if (spr == gSprBotonLR && botonVita(*this, spr, fi, x, y, xs, ys, alpha)) return;   // fn_12b6.cpp
     uint32_t c[4] = {col, col, col, col};
     frameQuad(s.frames[fi], s.ox, s.oy, x, y, xs, ys, rot, c, alpha);
 }
@@ -419,7 +421,7 @@ void Game::drawText(double x, double y, const std::string& s0, double xs, double
     // lineas y anchos recordados: partir un parrafo mide la frase una y otra vez, y el marcador la pide en cada imagen
     struct Partido { std::vector<std::string> l; std::vector<double> a; };
     static std::unordered_map<std::string, Partido> memo;
-    std::string clave = s; clave.append(1, ' '); const int k0[2] = {fontCur, altOn() ? gAltBuiltStyle + 1 : 0}; clave.append((const char*)k0, sizeof k0); clave.append((const char*)&w, sizeof w);
+    std::string clave = s; clave.append(1, '\0'); const int k0[2] = {fontCur, altOn() ? gAltBuiltStyle + 1 : 0}; clave.append((const char*)k0, sizeof k0); clave.append((const char*)&w, sizeof w);
     if (memo.size() > 300) memo.clear();
     Partido& pa = memo[clave];
     if (pa.l.empty()) { splitLines(f, s, w, pa.l); for (auto& l : pa.l) pa.a.push_back(textLineWidth(f, l, 0, l.size())); }

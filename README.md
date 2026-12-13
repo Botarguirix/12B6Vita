@@ -57,6 +57,7 @@ cmake --build build/pc
 build/pc/vsconv all "<Low>/data.win" "<Low>" work/out
 build/pc/vsfont "<Low>/NotoSerifCJKsc-Regular.otf" "<Low>/localization.csv" work/out/vsdata/fuente.bin
 build/pc/vsaot work/out/vsdata/game.vsd build/aot_gen 6000
+python tools/livearea_personal.py "<Low>"
 cmake -S motor -B build/vita -G Ninja -DVS_AOT=ON -DCMAKE_TOOLCHAIN_FILE=<vitasdk>/share/vita.toolchain.cmake
 cmake --build build/vita
 python tools/vpk_personal.py "<Low>"

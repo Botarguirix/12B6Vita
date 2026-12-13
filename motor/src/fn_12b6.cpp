@@ -367,9 +367,20 @@ static Value natResto(Game& g, Ctx& c, Value*, int) {
     }
     g.drawInstanceDefault(s); return Value();
 }
+// Dibujo "LT / RT" de los dialogos (s_gp_tutor): con mando, el icono R de la Vita (avanzar es R). Frame 0 contorno, 3 relleno que late
+int gSprBotonLR = -2;
+extern int gTextoFuente;
+bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double ys, double alpha) {
+    if (!g.in.gpConnected || gTextoFuente < 0) return false; if (fi != 0) return true;   // solo el contorno: el resto de fotogramas no se pinta
+    const RSprite& s = g.sprites[spr]; const double cx = x + (s.w * 0.5 - s.ox) * xs, cy = y + (s.h * 0.5 - s.oy) * ys;
+    const int f = g.fontCur, ha = g.drawHalign, va = g.drawValign; g.fontCur = gTextoFuente; g.drawHalign = 1; g.drawValign = 1;
+    static const std::string r = "\x16"; const double k = 2.6 * std::fabs(ys); g.drawText(cx, cy, r, k, k, 0, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, alpha, -1, -1);
+    g.fontCur = f; g.drawHalign = ha; g.drawValign = va; return true;
+}
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
+    { auto it = g.d.spriteByName.find("s_gp_tutor"); gSprBotonLR = it == g.d.spriteByName.end() ? -1 : it->second; }
     if (gNatCaja < 0) return;
     if (auto it = g.d.objByName.find("o_trail"); it != g.d.objByName.end() && g.collisionPairs[it->second] == std::vector<int>{it->second}) gObjHuella = it->second;
     gSoloSombra.assign(g.d.objects.size(), 0);

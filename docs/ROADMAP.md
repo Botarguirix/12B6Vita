@@ -46,7 +46,7 @@ Tiroteos (08-12, 🖥️, **sin ver aún en la Vita**): puertas, escombros y lí
 
 ## Texto y botones (08-12)
 - Letra un 25 % mayor y globos un 40 % (`gTextoK`, `gfx::lupa`); 280 letras o más, a su tamaño. `save/textooriginal` lo quita.
-- Con mando, `scr_translate` pone iconos de la Vita. SELECT lanza dinamita (además del panel trasero). El dibujo "LT / RT" del juego sigue igual.
+- Con mando, `scr_translate` pone iconos de la Vita. SELECT lanza dinamita (además del panel trasero).
 - `string_*` cuentan letras y no bytes, como GameMaker: base de huellas nueva (`tools/compara.sh`).
 - 🖥️ Comprobado: tiroteo, enemigos que persiguen y rompen puertas, muerte y reinicio, guardar y "continuar", pausa, sonido grabado sin saturar.
 
@@ -66,7 +66,9 @@ Tiroteos (08-12, 🖥️, **sin ver aún en la Vita**): puertas, escombros y lí
 - ⬜ Consola sin CapUnlocker ni DMR.
 
 **Acabado**
-- ⬜ Icono y LiveArea. Dibujo "LT / RT" con botones de la Vita. Logros con su nombre. Letras chinas.
+- 🖥️ Icono y LiveArea personales (13-12): `python tools/livearea_personal.py <carpeta Low>` los saca del arte de tu copia (icono del .exe, `splash.png` y una captura del menú) a `motor/vita/sce_sys_personal/`, que git ignora. Sin ver aún en la consola.
+- 🖥️ Dibujo "LT / RT" de los diálogos: con mando sale el icono R de la Vita (13-12). Huellas iguales al commit anterior en 4 salas.
+- ⬜ Logros con su nombre. Letras chinas.
 
 ## Notas técnicas
 Ya aplicado, con resultado idéntico: recorte con la vista inclinada (era lo más caro), sombras y suelo en C++, respuesta recordada de las colisiones, saltos por distancia en máscaras giradas, vecinas de huellas, sin los ganchos de Valdis y pasos sin imagen más ligeros.
