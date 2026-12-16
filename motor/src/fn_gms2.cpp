@@ -185,7 +185,8 @@ VS_FN(mp_grid_add_instances) {
         auto it = memo.find(h);
         if (it == memo.end()) {
             std::vector<int> cel; double l, t, rr, b; g.bbox(i, l, t, rr, b); int x0, y0, x1, y1; zona(*r, l, t, rr, b, x0, y0, x1, y1);
-            for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (!prec || g.rectInInstance(i, r->x + x * r->cw, r->y + y * r->ch, r->x + (x + 1) * r->cw - 1, r->y + (y + 1) * r->ch - 1, true)) cel.push_back(x * r->h + y);
+            static const bool vieja = std::getenv("VS_CELDAVIEJA") != nullptr; if (vieja) { for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) if (!prec || g.rectInInstance(i, r->x + x * r->cw, r->y + y * r->ch, r->x + (x + 1) * r->cw - 1, r->y + (y + 1) * r->ch - 1, true)) cel.push_back(x * r->h + y); }
+            else g.cellsInInstance(i, r->x, r->y, r->cw, r->ch, x0, y0, x1, y1, r->h, prec, cel);
             it = memo.emplace(h, std::move(cel)).first;
         }
         for (int k : it->second) r->d[k] = -1;

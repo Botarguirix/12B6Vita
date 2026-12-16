@@ -999,6 +999,23 @@ bool Game::rectInInstance(const Instance* i, double l, double t, double r, doubl
     return hit;
 }
 
+// Casillas (x*H+y) de una rejilla que toca la instancia: igual que llamar a rectInInstance por casilla, pero la instancia se prepara una sola vez
+void Game::cellsInInstance(const Instance* i, double gx, double gy, double cw, double ch, int x0, int y0, int x1, int y1, int H, bool prec, std::vector<int>& out) const {
+    if (maskOf(i) < 0) return;
+    double il, it, ir, ib; bbox(i, il, it, ir, ib); const RSprite& s = sprites[maskOf(i)];
+    const bool fino = prec && s.precise && !s.masks.empty(); PtXf P; bool lista = false, vacia = false;
+    for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) {
+        double l = gx + x * cw, t = gy + y * ch, r = gx + (x + 1) * cw - 1, b = gy + (y + 1) * ch - 1;
+        if (l > r) std::swap(l, r); if (t > b) std::swap(t, b);
+        if (il > r || l > ir || it > b || t > ib) continue;
+        if (!fino) { out.push_back(x * H + y); continue; }
+        if (!lista) { P.init(*this, i); lista = true; vacia = P.precise && P.m->empty(); }
+        if (vacia) continue;
+        const int L = (int)std::max(il, l), R = (int)std::min(ir, r), T = (int)std::max(it, t), B = (int)std::min(ib, b);
+        if (hayPixel(P, nullptr, L, T, R, B)) out.push_back(x * H + y);
+    }
+}
+
 // ---------------------------------------------------------------- variables builtin
 static bool viewVar(Game& g, int bv, int idx, Value* out, const Value* in) {
     int v = idx < 0 ? 0 : idx;

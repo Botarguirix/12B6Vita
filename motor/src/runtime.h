@@ -342,6 +342,7 @@ public:
     bool instancesCollide(const Instance* a, const Instance* b) const;
     bool pointInInstance(const Instance* i, double px, double py) const;
     bool rectInInstance(const Instance* i, double l, double t, double r, double b, bool prec) const;
+    void cellsInInstance(const Instance* i, double gx, double gy, double cw, double ch, int x0, int y0, int x1, int y1, int H, bool prec, std::vector<int>& out) const;   // mp_grid_add_instances: rectInInstance por casilla preparando la instancia una vez
     int maskOf(const Instance* i) const { return i->mask >= 0 ? i->mask : i->sprite; }
     int imageNumber(const Instance* i) const { return (i->sprite >= 0 && i->sprite < (int)sprites.size()) ? (int)sprites[i->sprite].frames.size() : 0; }
 
