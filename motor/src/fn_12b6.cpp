@@ -193,6 +193,7 @@ VS_FN(surface_copy) {   // destino, x, y, origen
 
 // ---- scripts del juego rehechos en C++ (mismo resultado; VS_SINNATIVO o save/sinnativo: los originales). runtime.cpp los pone en init
 namespace vs {
+bool testFileExists(const std::string& dir, const std::string& base);
 int gSombraPaso = 1;   // 1: todas las capas de sombra, como el original. 2 o 3: junta capas vecinas (misma oscuridad total, menos dibujo)
 // scr_mb: sombra alargada del sprite de la instancia y la propia instancia encima. Era el script mas caro (220 llamadas y ~1800 sprites por frame)
 void drawSombra(Game& g, int spr, double sub, double x, double y, double xs, double ys, double rot, uint32_t col, double sx, double sy, const std::pair<int, double>* capas, int n);   // fn_draw.cpp
@@ -235,6 +236,26 @@ static Value natSuelo(Game& g, Ctx& c, Value*, int) {
         }
         s->vars[vi] = Value((double)n);   // el original deja aqui el contador
     }
+    return Value();
+}
+// o_blood_part, Draw: la gota deja una estela de sprites (uno cada 4 px). Mismo dibujo que el original, sin pasar cada sprite por el interprete
+void drawSpriteFrameRapido(Game& g, int spr, double sub, double x, double y, double xs, double ys, double rot, uint32_t col, double alpha);   // fn_draw.cpp
+static Value natSangre(Game& g, Ctx& c, Value*, int) {
+    Instance* s = c.self; if (!s) return Value(); static int vShad = -1; if (vShad < 0) { vShad = 0; for (size_t k = 0; k < g.d.varNames.size(); k++) if (g.d.varNames[k] == "shad") vShad = (int)k; }
+    const Value* sh = s->vars.get(vShad); bool ok = sh && sh->truthy();
+    if (ok) { Value r; if (g.instancesOf(643).empty()) ok = true; else { Value av[3]; av[0] = Value((double)s->x); av[1] = Value((double)s->y); av[2] = Value(643.0); r = g.vmCallFn(116, c, av, 3); ok = !r.truthy(); } }
+    if (ok) { Value av[1]; av[0] = Value(658.0); ok = !g.vmCallFn(15, c, av, 1).truthy(); }
+    if (ok) { Value av[1]; av[0] = Value(672.0); ok = !g.vmCallFn(15, c, av, 1).truthy(); }
+    if (!ok || !(s->speed > 0)) { g.drawInstanceDefault(s); return Value(); }
+    Value av[4]; av[0] = Value((double)s->x); av[1] = Value((double)s->y); av[2] = Value((double)s->xprev); av[3] = Value((double)s->yprev);
+    const double dist = g.vmCallFn(88, c, av, 4).num(); const double dire = g.vmCallFn(71, c, av, 4).num();
+    s->vars[191] = Value(dist); s->vars[192] = Value(dire);   // dist y dire: variables de la instancia en el original (cuentan en la huella)
+    if (gfx::discarding()) { double i = 0; while (i < dist * 2) i += 2; s->vars[56] = Value(i); return Value(); }
+    const float kd = 0.017453292f, ks = 9.99999975e-05f, fd = (float)dire, cs = std::cos(fd * kd), sn = std::sin(fd * -kd); const uint32_t col = s->blend & 0xFFFFFF;   // como lengthdir_x/y
+    auto snap = [&](float r) { float ip; float fr = std::modf(r, &ip); return std::fabs(fr) < ks ? ip : r; };
+    double ii = 0; for (double i = 0; i < dist * 2; i += 2, ii = i) g.drawSpriteFrame(s->sprite, s->image_index, (double)s->x + (double)snap(cs * (float)(i * 2)), (double)s->y + (double)snap((float)(i * 2) * sn), s->xscale, s->yscale, s->angle, col, 0.2 * (dist - i));
+    s->vars[56] = Value(ii);
+    g.drawSpriteFrame(s->sprite, s->image_index, s->x, s->y, s->xscale, s->yscale, s->angle, col, 0.5 + (0.5 - dist / 100));
     return Value();
 }
 // Objetos cuyo Draw es solo scr_mb(): no hace falta lanzar el evento
@@ -416,8 +437,24 @@ bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double y
     static const std::string r = "\x16"; const double k = 2.6 * std::fabs(ys); g.drawText(cx, cy, r, k, k, 0, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, alpha, -1, -1);
     g.fontCur = f; g.drawHalign = ha; g.drawValign = va; return true;
 }
-static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
-void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
+// ---- effect_create_above / _below: el juego solo usa ef_ring (1). Anillo que crece y se desvanece en 15 pasos; los demas tipos, un destello
+struct Efecto { int tipo, f0; float x, y, tam; uint32_t col; bool encima; }; static std::vector<Efecto> gEfectos;
+static Value efecto(Game& g, Value* a, bool encima) { if (gEfectos.size() < 64) gEfectos.push_back({a[0].ival(), g.frame, (float)a[1].num(), (float)a[2].num(), (float)a[3].num(), (uint32_t)a[4].num() & 0xFFFFFF, encima}); return Value(); }
+VS_FN(effect_create_above) { return efecto(g, a, true); }
+VS_FN(effect_create_below) { return efecto(g, a, false); }
+VS_FN(effect_clear) { gEfectos.clear(); return Value(); }
+void efectosDibuja(Game& g, bool encima) {
+    for (size_t k = 0; k < gEfectos.size();) {
+        const Efecto& e = gEfectos[k]; const int t = g.frame - e.f0; if (t >= 15 || t < 0) { gEfectos.erase(gEfectos.begin() + k); continue; }
+        if (e.encima == encima && !gfx::discarding()) {
+            const float q = t / 15.f, r = (20 + 40 * (e.tam + 1)) * (0.2f + q), al = 1 - q; const int N = 24;
+            for (int s = 0; s < N; s++) { const float p0 = s * 6.2831853f / N, p1 = (s + 1) * 6.2831853f / N; gfx::line(e.x + r * std::cos(p0), e.y + r * std::sin(p0), e.x + r * std::cos(p1), e.y + r * std::sin(p1), e.col, e.col, al, 4 + 4 * (e.tam + 1) * (1 - q)); }
+        }
+        k++;
+    }
+}
+static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1, gNatSangre = -1;
+void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella; if (gNatSangre >= 0 && !std::getenv("VS_SINSANGRE")) { g.aot[gNatSangre] = natSangre; g.aotEnabled = true; }
     if (!std::getenv("VS_DLCMENU") && !testFileExists(g.saveDir, "dlcmenu")) for (int k : gNatQuita) if (k >= 0) { g.aot[k] = natQuita; g.aotEnabled = true; }
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
     if (gAtajos && !std::getenv("VS_SINTRAD") && gNatTrad >= 0 && g.aot[gNatTrad] != natTrad) { gTradOrig = g.aot[gNatTrad]; g.aot[gNatTrad] = natTrad; g.aotEnabled = true; }
@@ -443,6 +480,6 @@ void ponNativos(Game& g, bool si) {
     for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Object_o_menu_switch_button_Create_0") gNatQuita[0] = (int)i; else if (g.d.codes[i].name == "gml_Object_o_DLC_overlay_Create_0") gNatQuita[1] = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
     if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
-    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i; else if (g.d.codes[i].name == "gml_Object_o_blood_part_Draw_0") gNatSangre = (int)i;   // el primero es el mismo codigo que scr_mb
 }
 } // namespace vs

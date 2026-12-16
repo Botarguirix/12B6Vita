@@ -112,7 +112,6 @@ VS_FN(path_reverse) {   // cambia el path para todos, como en GameMaker
     for (float& l : p.l) l = p.len - l;
     return Value();
 }
-VS_FN(effect_create_above) { g.warnOnce("effect_create_above sin efecto"); return Value(); }
 VS_FN(ini_section_delete) { if (g.ini.erase(a[0].toString())) g.iniDirty = true; return Value(); }
 
 // ---- dibujo

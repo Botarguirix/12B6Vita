@@ -173,11 +173,12 @@ bool logrosOverlay(Game& g) {
     overlayBegin(g);
     int W, H; overlaySize(W, H);
     float a = gToastFrames > 220 ? (240 - gToastFrames) / 20.f : gToastFrames < 20 ? gToastFrames / 20.f : 1.f;
-    float x0 = W * 0.5f - 230, x1 = W * 0.5f + 230, y0 = 10, y1 = 66;
+    const float k = W >= 1600 ? W / 960.f : 1.f;   // 12B6: pantalla de 1920x1080, todo al doble
+    float x0 = W * 0.5f - 230 * k, x1 = W * 0.5f + 230 * k, y0 = 10 * k, y1 = 66 * k;
     overlayRect(x0, y0, x1, y1, 0x201010, 0.9f * a);
-    overlayRect(x0, y0, x1, y0 + 3, 0x00CCFF, a);
+    overlayRect(x0, y0, x1, y0 + 3 * k, 0x00CCFF, a);
     // icono a la izquierda (cuadro de 48 px): sprite del jefe o personaje, o un trofeo dibujado
-    float ix = x0 + 8, iy = y0 + 6, is = 46;
+    float ix = x0 + 8 * k, iy = y0 + 6 * k, is = 46 * k;
     overlayRect(ix, iy, ix + is, iy + is, 0x403020, 0.9f * a);
     int spr = iconSprite(g, t.icon);
     if (gMomoDraw ? momoIcono(g, t.id, true, ix + 1, iy + 1, is - 2, a) : logroIconDraw(g, t.id, true, ix + 1, iy + 1, is - 2, a)) {
@@ -188,13 +189,13 @@ bool logrosOverlay(Game& g) {
         g.drawSpriteFrame(spr, 0, cx - (rs.w * 0.5 - rs.ox) * sc, cy - (rs.h * 0.5 - rs.oy) * sc, sc, sc, 0, 0xFFFFFF, a);
     } else {   // trofeo: copa, asas, pie y base en dorado
         uint32_t gold = 0x20B8F0;
-        overlayRect(ix + 13, iy + 8, ix + 33, iy + 24, gold, a);
-        overlayRect(ix + 8, iy + 10, ix + 13, iy + 18, gold, a); overlayRect(ix + 33, iy + 10, ix + 38, iy + 18, gold, a);
-        overlayRect(ix + 20, iy + 24, ix + 26, iy + 32, gold, a);
-        overlayRect(ix + 14, iy + 32, ix + 32, iy + 37, gold, a);
+        overlayRect(ix + 13 * k, iy + 8 * k, ix + 33 * k, iy + 24 * k, gold, a);
+        overlayRect(ix + 8 * k, iy + 10 * k, ix + 13 * k, iy + 18 * k, gold, a); overlayRect(ix + 33 * k, iy + 10 * k, ix + 38 * k, iy + 18 * k, gold, a);
+        overlayRect(ix + 20 * k, iy + 24 * k, ix + 26 * k, iy + 32 * k, gold, a);
+        overlayRect(ix + 14 * k, iy + 32 * k, ix + 32 * k, iy + 37 * k, gold, a);
     }
-    overlayText(g, x0 + 66, y0 + 8, gMomoDraw && !momoEs() ? "Achievement unlocked!" : "¡Logro desbloqueado!", 0.4, 0x00CCFF, a);
-    overlayText(g, x0 + 66, y0 + 30, name, 0.45, 0xFFFFFF, a);
+    overlayText(g, x0 + 66 * k, y0 + 8 * k, gMomoDraw && !momoEs() && k == 1 ? "Achievement unlocked!" : "¡Logro desbloqueado!", 0.4 * k, 0x00CCFF, a);
+    overlayText(g, x0 + 66 * k, y0 + 30 * k, name, 0.45 * k, 0xFFFFFF, a);
     return true;
 }
 
