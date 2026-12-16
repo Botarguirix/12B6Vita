@@ -373,6 +373,8 @@ static bool lineHits(Game& g, Instance* i, double x1, double y1, double x2, doub
     };
     clip(x1, x2 - x1, l, r); clip(y1, y2 - y1, t, b);
     if (!(k0 <= k1)) return false;
+    static const bool vieja = std::getenv("VS_LINEAVIEJA") != nullptr;
+    if (!vieja) return g.lineInInstance(i, x1, y1, x2, y2, steps, (int)k0, (int)k1);
     for (int k = (int)k0, e = (int)k1; k <= e; k++) { double u = (double)k / steps; if (g.pointInInstance(i, x1 + (x2 - x1) * u, y1 + (y2 - y1) * u)) return true; }
     return false;
 }

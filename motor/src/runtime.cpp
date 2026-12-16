@@ -1000,6 +1000,12 @@ bool Game::rectInInstance(const Instance* i, double l, double t, double r, doubl
 }
 
 // Casillas (x*H+y) de una rejilla que toca la instancia: igual que llamar a rectInInstance por casilla, pero la instancia se prepara una sola vez
+bool Game::lineInInstance(const Instance* i, double x1, double y1, double x2, double y2, int steps, int k0, int k1) const {
+    const int m = maskOf(i); if (m < 0 || m >= (int)sprites.size()) return false;
+    PtXf P; P.init(*this, i);
+    for (int k = k0; k <= k1; k++) { const double u = (double)k / steps; if (P.test(x1 + (x2 - x1) * u, y1 + (y2 - y1) * u)) return true; }
+    return false;
+}
 void Game::cellsInInstance(const Instance* i, double gx, double gy, double cw, double ch, int x0, int y0, int x1, int y1, int H, bool prec, std::vector<int>& out) const {
     if (maskOf(i) < 0) return;
     double il, it, ir, ib; bbox(i, il, it, ir, ib); const RSprite& s = sprites[maskOf(i)];

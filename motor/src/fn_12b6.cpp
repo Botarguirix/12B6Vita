@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <cmath>
 namespace vs {
+extern bool gAtajos; const void* placeGridGet(Game& g, int target); void placeGridQuery(const void* G, double l, double t, double r, double b, std::vector<int>& out);
 extern uint64_t gGeomEpoch; void geomTouchObj(int obj); extern bool gObjCambio; int momoSurfHandle(int id);
 static const double NOONE = -4;
 static inline uint32_t col(const Value& v) { return (uint32_t)v.num() & 0xFFFFFF; }
@@ -73,12 +74,17 @@ VS_FN(move_outside_all) {
 }
 VS_FN(collision_point) {
     const double x = a[0].num(), y = a[1].num(); const bool prec = a[3].truthy(), notme = a[4].truthy(); int f = -1;
-    g.eachTarget(a[2].num(), c, [&](Instance* i) {
+    auto mira = [&](Instance* i) {
         if ((notme && i == c.self) || !i->active || g.maskOf(i) < 0) return false;
         if (prec) { if (!g.pointInInstance(i, x, y)) return false; }
         else { double l, t, r, b; g.bbox(i, l, t, r, b); if (x < l || x >= r + 1 || y < t || y >= b + 1) return false; }
         f = i->id; return true;
-    });
+    };
+    // Con muchas instancias (paredes) solo se prueban las de la rejilla por zonas que puede tocar el punto, en el mismo orden
+    static const bool sinRej = std::getenv("VS_SINREJPUNTO") != nullptr; const double tg = a[2].num();
+    const void* G = !sinRej && gAtajos && tg >= 0 && tg < 100000 && tg < (double)g.d.objects.size() && g.instancesOf((int)tg).size() >= 32 ? placeGridGet(g, (int)tg) : nullptr; static std::vector<int> cand;
+    if (G) { placeGridQuery(G, x, y, x, y, cand); const auto& li = g.instancesOf((int)tg); for (int k : cand) { Instance* p = li[k]; if (p->alive && mira(p)) break; } }
+    else g.eachTarget(tg, c, mira);
     return Value(f >= 0 ? (double)f : NOONE);
 }
 VS_FN(collision_ellipse) {   // caja contra elipse; con "prec" ademas la mascara en el rectangulo de la elipse
@@ -292,6 +298,7 @@ static Value dialogo(Game& g, Ctx& c, Value* a, int n) {   // las pocas frases m
 bool gAtajos = true;
 void duerme(Game& g) {
     enum { NADA, INERTE, LEJOS, MOSCA, HUELLA, VAPOR, RESTO, ENEMIGO, SUYO }; static std::vector<uint8_t> cl; static int mueve[4] = {-1, -1, -1, -1}, vObj = 0, vHp = 0;
+    { static const bool cn = std::getenv("VS_CONTEO") != nullptr; if (cn && g.frame % 300 == 0) { std::map<int, int> q; for (auto& p : g.insts) if (p->alive) q[p->obj]++; std::vector<std::pair<int, int>> o; for (auto& e : q) o.push_back({e.second, e.first}); std::sort(o.rbegin(), o.rend()); std::string t; for (size_t k = 0; k < o.size() && k < 14; k++) t += g.d.objects[o[k].second].name + " " + std::to_string(o[k].first) + ", "; logf("[conteo] f%d %s: %s\n", g.frame, g.d.rooms[g.room].name.c_str(), t.c_str()); } }
     if (!gAtajos) return;
     if (cl.size() != g.d.objects.size()) {
         cl.assign(g.d.objects.size(), NADA); int paso = -1; for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Step_0") paso = (int)i;
@@ -375,6 +382,14 @@ static Value natTrad(Game& g, Ctx& c, Value* a, int n) {
     auto it = memo.find(k); if (it != memo.end()) return Value::str(it->second);
     Value r = original(); if (r.isStr()) { if (memo.size() > 4000) memo.clear(); memo[k] = r.toString(); } return r;
 }
+// o_enemy, Alarm 1 (ver y oir al jugador, cada Reaction = 1,4 pasos): sin objetivo, el siguiente aviso tarda el doble. Recorte de logica (ver a 85 ms en vez de 45); lo quita sinatajos12
+static int gNatVer = -1; static Game::AotFn gVerOrig = nullptr;
+static Value natVer(Game& g, Ctx& c, Value* a, int n) {
+    static int vT = -1, vR = -1; if (vT < 0) { vT = vR = 0; for (size_t k = 0; k < g.d.varNames.size(); k++) { if (g.d.varNames[k] == "have_target") vT = (int)k; else if (g.d.varNames[k] == "Reaction") vR = (int)k; } }
+    Instance* s = c.self; Game::AotFn nat = g.aot[gNatVer]; g.aot[gNatVer] = gVerOrig; Value r = g.call(gNatVer, c, a, n); g.aot[gNatVer] = nat;
+    if (s && s->alive && s->alarm[1] > 0) { const Value* t = s->vars.get(vT); const Value* q = s->vars.get(vR); if (t && q && t->num() == 0 && q->num() > 0 && q->num() < 5) s->alarm[1] += q->num(); }
+    return r;
+}
 static int gNatResto = -1;
 static Value natResto(Game& g, Ctx& c, Value*, int) {
     Instance* s = c.self; if (!s) return Value(); static int vS = -1, vX, vY, vCol, vQ, vLen, vI;
@@ -406,6 +421,7 @@ bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double y
 }
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
+    if (gAtajos && !std::getenv("VS_SINVER") && gNatVer >= 0 && g.aot[gNatVer] != natVer) { gVerOrig = g.aot[gNatVer]; g.aot[gNatVer] = natVer; g.aotEnabled = true; }
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
     if (gAtajos && !std::getenv("VS_SINTRAD") && gNatTrad >= 0 && g.aot[gNatTrad] != natTrad) { gTradOrig = g.aot[gNatTrad]; g.aot[gNatTrad] = natTrad; g.aotEnabled = true; }
     if (gAtajos && gNatBorde >= 0 && g.aot[gNatBorde] != natBorde) { logf("[atajos] textos con borde en C++\n"); gBordeOrig = g.aot[gNatBorde]; g.aot[gNatBorde] = natBorde; g.aotEnabled = true; } if (gAtajos && gNatBordeT >= 0 && g.aot[gNatBordeT] != natBordeT) { gBordeTOrig = g.aot[gNatBordeT]; g.aot[gNatBordeT] = natBordeT; g.aotEnabled = true; }
@@ -428,7 +444,7 @@ void ponNativos(Game& g, bool si) {
     for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "scr_mb") { g.funcs[i] = natMb; g.funcScript[i] = -1; }
         else if (g.d.functions[i] == "scr_chance_value") { gAzar = g.funcScript[i]; g.funcs[i] = azar; } else if (g.d.functions[i] == "scr_bubble_message") { gGlobo[0] = g.funcScript[i]; g.funcs[i] = globo0; } else if (g.d.functions[i] == "talk_message") { gGlobo[1] = g.funcScript[i]; g.funcs[i] = globo1; } else if (g.d.functions[i] == "scr_dialog") { gDialogo = g.funcScript[i]; g.funcs[i] = dialogo; }
     for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
-    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Object_o_enemy_Alarm_1") gNatVer = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
     if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
 }
