@@ -348,6 +348,20 @@ static Value choquePuerta(Game& g, Ctx& c, Value* a, int n) {
     return gChoque(g, c, a, n);
 }
 // o_garbage, Draw (escombros en vuelo): la sombra con las capas juntadas, como scr_mb
+// draw_text_outline / draw_text_outline_transf (marcador de balas y textos con borde): el borde son 8 textos a 45 grados. Mismo dibujo, sin la maquina virtual
+static int gNatBorde = -1, gNatBordeT = -1; static Game::AotFn gBordeOrig = nullptr, gBordeTOrig = nullptr;
+static inline float snapF(float r) { float ip; float fr = std::modf(r, &ip); return std::fabs(fr) < 9.99999975e-05f ? ip : r; }
+static Value bordeComun(Game& g, Ctx& c, Value* a, int n, bool tr) {
+    Game::AotFn o = tr ? gBordeTOrig : gBordeOrig; if (n < (tr ? 9 : 6)) return o ? o(g, c, a, n) : Value();
+    const double paso = a[5].num(); if (!(paso > 0)) return o ? o(g, c, a, n) : Value();
+    const uint32_t antes = g.drawColour; g.drawColour = (uint32_t)a[4].num() & 0xFFFFFF; const std::string t = a[2].toString(); const double x = a[0].num(), y = a[1].num(), d = a[3].num();
+    const double xs = tr ? a[6].num() : 1, ys = tr ? a[7].num() : 1, an = tr ? a[8].num() : 0; const uint32_t k = g.drawColour; const float lf = (float)d;
+    for (double L = 45; L < 405.0; L += 360.0 / paso) { const float dir = (float)L;
+        g.drawText(x + (double)snapF(std::cos(dir * 0.017453292f) * lf), y + (double)snapF(lf * std::sin(dir * -0.017453292f)), t, xs, ys, an, k, k, k, k, g.drawAlpha, -1, -1); }
+    g.drawColour = antes; g.drawText(x, y, t, xs, ys, an, antes, antes, antes, antes, g.drawAlpha, -1, -1); return Value();
+}
+static Value natBorde(Game& g, Ctx& c, Value* a, int n) { return bordeComun(g, c, a, n, false); }
+static Value natBordeT(Game& g, Ctx& c, Value* a, int n) { return bordeComun(g, c, a, n, true); }
 static int gNatResto = -1;
 static Value natResto(Game& g, Ctx& c, Value*, int) {
     Instance* s = c.self; if (!s) return Value(); static int vS = -1, vX, vY, vCol, vQ, vLen, vI;
@@ -380,6 +394,7 @@ bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double y
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
+    if (gAtajos && gNatBorde >= 0 && g.aot[gNatBorde] != natBorde) { logf("[atajos] textos con borde en C++\n"); gBordeOrig = g.aot[gNatBorde]; g.aot[gNatBorde] = natBorde; g.aotEnabled = true; } if (gAtajos && gNatBordeT >= 0 && g.aot[gNatBordeT] != natBordeT) { gBordeTOrig = g.aot[gNatBordeT]; g.aot[gNatBordeT] = natBordeT; g.aotEnabled = true; }
     { auto it = g.d.spriteByName.find("s_gp_tutor"); gSprBotonLR = it == g.d.spriteByName.end() ? -1 : it->second; }
     if (gNatCaja < 0) return;
     if (auto it = g.d.objByName.find("o_trail"); it != g.d.objByName.end() && g.collisionPairs[it->second] == std::vector<int>{it->second}) gObjHuella = it->second;
@@ -399,7 +414,7 @@ void ponNativos(Game& g, bool si) {
     for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "scr_mb") { g.funcs[i] = natMb; g.funcScript[i] = -1; }
         else if (g.d.functions[i] == "scr_chance_value") { gAzar = g.funcScript[i]; g.funcs[i] = azar; } else if (g.d.functions[i] == "scr_bubble_message") { gGlobo[0] = g.funcScript[i]; g.funcs[i] = globo0; } else if (g.d.functions[i] == "talk_message") { gGlobo[1] = g.funcScript[i]; g.funcs[i] = globo1; } else if (g.d.functions[i] == "scr_dialog") { gDialogo = g.funcScript[i]; g.funcs[i] = dialogo; }
     for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
-    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i;
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
     if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
 }

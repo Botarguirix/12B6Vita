@@ -193,6 +193,9 @@ bool Game::vmCompare(uint8_t cmp, const Value& a, const Value& b) {
 }
 
 int gSlowFnWatch = 0;   // >0 (entrada a sala y frame siguiente): avisar de builtins de mas de 15 ms
+extern std::string gSaveDir;
+// save/profscript = nombre de un script/evento: con perfverbose o profphase, suma por funcion lo que gasta DENTRO de ese script (para ver que pesa en un Draw)
+static int gWatchCode = -2; static std::vector<double> gWcMs; static std::vector<int> gWcN;
 // suma por funcion builtin y por script durante esos frames (cientos de llamadas pequenas no salen como "lentas")
 static std::vector<double> gWatchFnMs, gWatchCodeMs; static std::vector<int> gWatchFnN, gWatchCodeN;
 void watchDump(Game& g) {
@@ -206,6 +209,9 @@ void watchDump(Game& g) {
     logf("[sala] desglose de la entrada a %s (builtins %.0f ms):\n", g.room >= 0 ? g.d.rooms[g.room].name.c_str() : "-", tot);
     top(gWatchFnMs, gWatchFnN, true);
     top(gWatchCodeMs, gWatchCodeN, false);
+    if (gWatchCode >= 0) { std::vector<int> idx; for (size_t i = 0; i < gWcMs.size(); i++) if (gWcMs[i] > 0.5) idx.push_back((int)i); std::sort(idx.begin(), idx.end(), [&](int a, int b) { return gWcMs[a] > gWcMs[b]; });
+        for (size_t k = 0; k < idx.size() && k < 10; k++) logf("[sala]   dentro de %s: %s %.0f ms en %d llamadas\n", g.d.codes[gWatchCode].name.c_str(), g.d.functions[idx[k]].c_str(), gWcMs[idx[k]], gWcN[idx[k]]);
+        std::fill(gWcMs.begin(), gWcMs.end(), 0); std::fill(gWcN.begin(), gWcN.end(), 0); }
     std::fill(gWatchFnMs.begin(), gWatchFnMs.end(), 0); std::fill(gWatchFnN.begin(), gWatchFnN.end(), 0);
     std::fill(gWatchCodeMs.begin(), gWatchCodeMs.end(), 0); std::fill(gWatchCodeN.begin(), gWatchCodeN.end(), 0);
 }
@@ -248,6 +254,8 @@ Value Game::vmCallFnSlow(int fn, Ctx& ctx, Value* av, int argc) {
             double ms = (profNow() - t0) / 1000.0;
             if (gWatchFnMs.size() < d.functions.size()) { gWatchFnMs.resize(d.functions.size(), 0); gWatchFnN.resize(d.functions.size(), 0); }
             gWatchFnMs[fn] += ms; gWatchFnN[fn]++;
+            if (gWatchCode == -2) { gWatchCode = -1; if (FILE* pf = std::fopen((gSaveDir + "/profscript").c_str(), "r")) { char nb[200] = {}; if (std::fgets(nb, sizeof nb, pf)) { std::string nm(nb); while (!nm.empty() && (nm.back() == '\n' || nm.back() == '\r' || nm.back() == ' ')) nm.pop_back(); for (size_t k = 0; k < d.codes.size(); k++) if (d.codes[k].name == nm) gWatchCode = (int)k; } std::fclose(pf); } }
+            if (gWatchCode >= 0 && curCode == gWatchCode) { if (gWcMs.size() < d.functions.size()) { gWcMs.resize(d.functions.size(), 0); gWcN.resize(d.functions.size(), 0); } gWcMs[fn] += ms; gWcN[fn]++; }
             if (ms > 15) logf("[bandwidth-bound?] funcion lenta %s: %.0f ms (sala %s, script %s)\n", d.functions[fn].c_str(), ms,
                               room >= 0 ? d.rooms[room].name.c_str() : "-", curCode >= 0 ? d.codes[curCode].name.c_str() : "-");
             return r;

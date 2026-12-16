@@ -51,24 +51,47 @@ Tiroteos (08-12, 🖥️, **sin ver aún en la Vita**): puertas, escombros y lí
 - 🖥️ Comprobado: tiroteo, enemigos que persiguen y rompen puertas, muerte y reinicio, guardar y "continuar", pausa, sonido grabado sin saturar.
 
 ## Qué falta
-**Solo puede hacerlo el usuario**
-- ⬜ Jugar el tutorial y varios niveles con las manos: comodidad de L (amartillar) y R (disparar), tamaño del texto, sonido en la consola, escalonado de las sombras y enemigos raros.
+Reglas y método: `_VitaComun/conocimiento` (01 arranque, 05 rendimiento, 06 pruebas, 08 publicar, 10 mejoras). Clasificación de rendimiento: ✅ ≥ 58 imágenes · 🟡 30-58 (solo salas exigentes, con la lógica a 60 pasos) · ❌ < 30. Cuellos de botella se etiquetan `[CPU-bound]`, `[GPU-bound]`, `[VMEM-bound]`, `[RAM-bound]`.
 
-**Trabajo en el motor**
-- ⬜ Tiroteos: pasar de 30-50 a 60 imágenes (dibujo 7-9 ms, de ellos 3,5-6 en eventos Draw).
+**Hoy:** tiroteos 🟡 `[CPU-bound]` (30-50 imágenes). Resto de salas medidas ✅.
+
+**1. Solo puede hacerlo el usuario**
+- ⬜ Jugar el tutorial y varios niveles con las manos: comodidad de L (amartillar) y R (disparar), tamaño del texto, sonido, escalonado de las sombras y enemigos raros. Reportar en lista numerada (qué pasó, dónde); cada punto se cierra con evidencia.
+- ⬜ Revisar la traducción (español latino: sin «coger», «vale» ni «tío»), en un Excel por secciones.
+- ⬜ Ver en la consola el icono y la LiveArea personales (13-12) y el icono R de los diálogos.
+- ⬜ Consola sin CapUnlocker ni DMR (la memoria debe quedar bajo 381 MiB de RAM y 112 MiB de VRAM).
+- ⬜ Subir relojes con PSVshell solo si lo decide el usuario (avisar de calor y desgaste; anotar siempre con qué reloj se midió).
+
+**2. Lo que puede probar la IA (PC primero, consola después)**
+- ⬜ Tiroteos a 60 imágenes. Orden de costes (`profphase`): `o_player_Draw_73` 1,8 · `o_enemy_Step` 1,8 · `o_player_Draw_0` 1,4 · `o_garbage_Draw` 1,3 · `o_enemy_Alarm_1` 1,1 · `o_enemy_gun_Step` 1,0 · `o_door_Step` 1,0. Medido en la .48 (PCH-1001, ✅, 16-12, `profdibujo` sin apagar el código nativo), tiroteo en `rm_19_manufactory`: dibujo 8,5-9,2 ms por imagen = eventos Draw 4,2-4,6 (130 eventos) · fondos delante 1,3-1,5 · orden de elementos 0,8 · fondos y suelo (`o_staff_drawner`) 0,7 · GUI 0,6 · resto <0,5. El suelo mide 130-330 piedras con solo 30-45 a la vista; la sangre estaba vacía: **ahí no hay más de 0,7 ms que ganar, no se toca.** Con `profphase` (inflado, lógica 19 ms) lo ligado a enemigos (`o_enemy_Step`, `gun_Step`, `Alarm_1`, `patrolling`) pesa ~25 % de la lógica (≈1,5-2 ms reales). Ojo: en PC (🖥️) esa lógica parecía solo ~55 µs de ~2900, y **la proporción del PC engaña** en la Vita. Con el muestreador (`save/sampler`, casi sin frenar) el tiroteo de `rm_19_manufactory` queda plano: lógica 55 %, dibujo 40 %, y ningún script pasa del 3 % (`o_bullet_44_Step` 3,0 · suelo 2,8 · `scr_bot_pathstart` 2,3 + `mp_grid_path` 2,3 · textos con borde y `scr_translate` ≈ 6 en total). Hecho: `draw_text_outline` y `_transf` en C++ (8 textos a 45°, mismo dibujo; 🖥️ huellas e imagen idénticas en 4 salas, con y sin atajos), sin cambio medible en la .48 (46,3 imágenes en `rm_19`, antes 45,9). `save/profscript` (nombre de un script) con `profphase` o `perfverbose` saca qué funciones gasta dentro de él. Llegar a 60 pide muchos recortes de 0,3-0,5 ms, no uno grande.
+- ⬜ Primera entrada a sala (0,4-0,5 s): precargar salas vecinas y rejilla de caminos calculada en segundo plano (receta de Valdis: de 650 ms a menos de 2 imágenes).
+- ⬜ Cargador de texturas en segundo plano si hay tirones al entrar en una sala.
 - ⬜ VRAM: solo 0,9 MB libres. Soltar las texturas de los menús durante la partida.
-- ⬜ Entrada a sala: tras morir, `rm_2` 205 → 154 ms y `rm_19_manufactory` 465 → 340 ms (rejilla de caminos recordada por caja, 08-12, 🖥️ idéntico y visto en la Vita). La primera entrada sigue en 0,4-0,5 s.
 - ⬜ `effect_create_above`, único efecto que no se dibuja.
-
-**Pruebas pendientes**
+- ⬜ Recorrido automático de todas las salas (`monkey` + `godmode`) con una línea de resultado por sala, y comparar los `[aviso]` con y sin cada cambio.
 - ⬜ Actos 1 a 4 completos, tiendas, sombreros, arena, modo infierno, mapa, trenes, balsa y diligencia.
-- ⬜ Sesión de 60 minutos o más para buscar fugas de memoria.
-- ⬜ Consola sin CapUnlocker ni DMR.
+- ⬜ Sesión de 60 minutos o más con botones al azar: la memoria debe estabilizarse (fugas).
+- ⬜ Crear `docs/TESTING.md` con cada herramienta de prueba (`tools/va.sh`, `prueba.sh`, `compara.sh`, `compara2.sh`, archivos de `save/`).
 
-**Acabado**
-- 🖥️ Icono y LiveArea personales (13-12): `python tools/livearea_personal.py <carpeta Low>` los saca del arte de tu copia (icono del .exe, `splash.png` y una captura del menú) a `motor/vita/sce_sys_personal/`, que git ignora. Sin ver aún en la consola.
-- 🖥️ Dibujo "LT / RT" de los diálogos: con mando sale el icono R de la Vita (13-12). Huellas iguales al commit anterior en 4 salas.
-- ⬜ Logros con su nombre. Letras chinas.
+**3. Mejoras comunes de los otros proyectos** (apagadas, el juego es idéntico; se comprueba con huellas). El motor viene de SeaSaltVita y ya trae el código (`debugtour.cpp`, `bossrush.cpp`, `logros.cpp`, menú en `main_vita.cpp`), pero **ninguna está comprobada en este juego**:
+- ⬜ Menú **MODS** (SELECT): idioma, fuente del sistema (scePvf), tamaño de texto, iconos de botones, panel trasero, HUD 50-100 %. Se guarda en `save/mods.ini`. Aquí ya hay a mano: texto grande, iconos de la Vita y panel trasero.
+- ⬜ Menú **TRUCOS** (SELECT + L + R): modo dios, ir a sala, desbloqueos, contador de rendimiento; las acciones destructivas piden confirmación. Reutiliza `godmode`, `warp.txt`, `tour.txt`, `stress.txt`, `monkey`.
+- ⬜ **Logros locales** en `save/logros.ini`, con su nombre (los iconos se bajan en la máquina del usuario, no van al repo). Cambia lo que ve el juego: base de huellas nueva.
+- ⬜ **Traducción** completa al español latino: textos que el juego compara se traducen solo al dibujar; los que guarda, al cargar. Sin publicar el texto original.
+- ⬜ **Boss Rush** (cada jefe en su sala, estado copiado de la instantánea del juego) y **modo Nivel 1**. Solo si el usuario los quiere.
+- ⬜ Masterquest (multiplicar enemigos): **medir antes**, aquí los enemigos ya son el cuello de botella.
+- ⬜ Letras chinas.
+
+**4. Publicar** (guía 08)
+- ⬜ Subir la versión en CMake y README (ES y EN) **antes** de compilar la build a instalar.
+- ⬜ VPK público (motor, arte propio, traducción sin el texto original): mirar dentro con `unzip -l`, anotar tamaño y SHA-256. El VPK con datos es personal y no se comparte.
+- ⬜ Probarlo en la Vita; si no, las notas lo dicen. Notas en `docs/PUBLICAR.md`.
+- ⬜ Revisar privacidad (sin IP, rutas de usuario ni correo en el repo), rama → `main` → etiqueta anotada → push. La release en la web la crea el usuario.
+- ⬜ Documento de traspaso para cambiar de PC (reglas, estado, recetas, este roadmap) y respaldo de lo que git no guarda: arte personal, `tools/local.env`, configuración del agente.
+
+**Acabado ya hecho (🖥️)**
+- Icono y LiveArea personales (13-12): `python tools/livearea_personal.py <carpeta Low>` los saca del arte de tu copia a `motor/vita/sce_sys_personal/`, que git ignora. Sin ver aún en la consola.
+- Dibujo «LT / RT» de los diálogos: con mando sale el icono R de la Vita (13-12). Huellas iguales al commit anterior en 4 salas.
 
 ## Notas técnicas
 Ya aplicado, con resultado idéntico: recorte con la vista inclinada (era lo más caro), sombras y suelo en C++, respuesta recordada de las colisiones, saltos por distancia en máscaras giradas, vecinas de huellas, sin los ganchos de Valdis y pasos sin imagen más ligeros.
