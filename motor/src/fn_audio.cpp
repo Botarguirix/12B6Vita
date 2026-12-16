@@ -129,8 +129,9 @@ VS_FN(audio_sound_length) {
     return Value((double)len);
 }
 void audioResetForRestart() { audio::stopAll(); gMusicVoice = 0; gMusicGain = 1; }
-VS_FN(audio_emitter_create) { size_t k = 0; while (k < gEm.size() && gEm[k].vivo) k++; if (k == gEm.size()) gEm.emplace_back(); gEm[k] = Emisor(); gEm[k].vivo = true; return Value((double)k); }
-VS_FN(audio_emitter_free) { if (Emisor* e = emi(a[0])) e->vivo = false; return Value(); }
+static size_t gEmLibre = 0;   // todo lo anterior esta ocupado: la busqueda del primer hueco empieza aqui (mismo numero que antes, sin recorrer cientos de emisores)
+VS_FN(audio_emitter_create) { size_t k = std::min(gEmLibre, gEm.size()); while (k < gEm.size() && gEm[k].vivo) k++; if (k == gEm.size()) gEm.emplace_back(); gEm[k] = Emisor(); gEm[k].vivo = true; gEmLibre = k + 1; return Value((double)k); }
+VS_FN(audio_emitter_free) { if (Emisor* e = emi(a[0])) { e->vivo = false; gEmLibre = std::min(gEmLibre, (size_t)a[0].ival()); } return Value(); }
 VS_FN(audio_emitter_exists) { return Value(emi(a[0]) ? 1.0 : 0.0); }
 VS_FN(audio_emitter_falloff) { if (Emisor* e = emi(a[0])) { e->ref = (float)a[1].num(); e->max = (float)a[2].num(); e->fac = (float)a[3].num(); } return Value(); }
 VS_FN(audio_emitter_velocity) { return Value(); }
