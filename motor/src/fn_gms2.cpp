@@ -159,19 +159,19 @@ VS_FN(path_set_closed) { if (auto* p = cam(g, a[0])) { p->closed = a[1].truthy()
 VS_FN(path_set_kind) { if (auto* p = cam(g, a[0])) { p->smooth = a[1].truthy(); pathCompute(*p); } return Value(); }
 
 // ---- rejillas de busqueda (mp_grid): -1 ocupada, 0 libre
-struct Rejilla { double x, y, cw, ch; int w, h; std::vector<int> d; };
+struct Rejilla { double x, y, cw, ch; int w, h; std::vector<int> d; uint64_t ver = 0; };   // ver: cambia si la rejilla cambia (para recordar caminos)
 static std::vector<Rejilla> gRej;
 static Rejilla* rej(const Value& v) { int k = v.ival(); return k >= 0 && k < (int)gRej.size() ? &gRej[k] : nullptr; }
 VS_FN(mp_grid_create) { Rejilla r{a[0].num(), a[1].num(), a[4].num(), a[5].num(), std::max(0, a[2].ival()), std::max(0, a[3].ival()), {}}; r.d.assign((size_t)r.w * r.h, 0); gRej.push_back(std::move(r)); return Value((double)(gRej.size() - 1)); }
-VS_FN(mp_grid_destroy) { if (auto* r = rej(a[0])) { r->w = r->h = 0; r->d.clear(); r->d.shrink_to_fit(); } return Value(); }
-VS_FN(mp_grid_clear_all) { if (auto* r = rej(a[0])) std::fill(r->d.begin(), r->d.end(), 0); return Value(); }
+VS_FN(mp_grid_destroy) { if (auto* r = rej(a[0])) { r->ver++; r->w = r->h = 0; r->d.clear(); r->d.shrink_to_fit(); } return Value(); }
+VS_FN(mp_grid_clear_all) { if (auto* r = rej(a[0])) { r->ver++; std::fill(r->d.begin(), r->d.end(), 0); } return Value(); }
 static void zona(const Rejilla& r, double l, double t, double rr, double b, int& x0, int& y0, int& x1, int& y1) {
     if (l > rr) std::swap(l, rr); if (t > b) std::swap(t, b);
     x0 = std::max(0, (int)std::floor((l - r.x) / r.cw)); x1 = std::min(r.w - 1, (int)std::floor((rr - r.x) / r.cw)); y0 = std::max(0, (int)std::floor((t - r.y) / r.ch)); y1 = std::min(r.h - 1, (int)std::floor((b - r.y) / r.ch));
 }
-VS_FN(mp_grid_clear_rectangle) { if (auto* r = rej(a[0])) { int x0, y0, x1, y1; zona(*r, a[1].num(), a[2].num(), a[3].num(), a[4].num(), x0, y0, x1, y1); for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) r->d[x * r->h + y] = 0; } return Value(); }
+VS_FN(mp_grid_clear_rectangle) { if (auto* r = rej(a[0])) { r->ver++; int x0, y0, x1, y1; zona(*r, a[1].num(), a[2].num(), a[3].num(), a[4].num(), x0, y0, x1, y1); for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) r->d[x * r->h + y] = 0; } return Value(); }
 VS_FN(mp_grid_add_instances) {
-    auto* r = rej(a[0]); if (!r) return Value(); bool prec = a[2].truthy();
+    auto* r = rej(a[0]); if (!r) return Value(); r->ver++; bool prec = a[2].truthy();
     // Al reiniciar la sala (morir) casi todas las cajas vuelven iguales (solo algunas giran al azar): las casillas que toca cada una dependen
     // solo de su geometria y de la rejilla, asi que se recuerdan por caja. Marcar una casilla ya marcada no cambia nada: mismo resultado
     static std::unordered_map<uint64_t, std::vector<int>> memo;
@@ -195,11 +195,22 @@ VS_FN(mp_grid_add_instances) {
 }
 VS_FN(mp_grid_path) {   // por anchura desde el origen; primero en recto y luego en diagonal si las dos casillas de al lado estan libres
     auto* r = rej(a[0]); auto* p = cam(g, a[1]); if (!r || !p) return Value(0.0);
-    { extern bool gAtajos; static int fr = -1, n = 0; if (fr != g.frame) { fr = g.frame; n = 0; } static int sala = -1, desde = 0; if (sala != g.room) { sala = g.room; desde = g.frame; } if (gAtajos && g.frame > desde + 120 && ++n > 2 && c.self && g.evStack.size() && g.evStack.back().type == EV_STEP) return Value(0.0); }   // como mucho 2 busquedas por paso: los scripts la piden otra vez en el siguiente
+    { extern bool gAtajos; static int fr = -1, n = 0; if (fr != g.frame) { fr = g.frame; n = 0; } static int sala = -1, desde = 0; if (sala != g.room) { sala = g.room; desde = g.frame; } if (gAtajos && g.frame > desde + 120 && ++n > 1 && c.self && g.evStack.size() && g.evStack.back().type == EV_STEP) return Value(0.0); }   // como mucho 1 busqueda por paso: los scripts la piden otra vez en el siguiente
     double sx = a[2].num(), sy = a[3].num(), gx = a[4].num(), gy = a[5].num(); bool diag = a[6].truthy(); const int H = r->h, W = r->w;
     int xs = (int)std::floor((sx - r->x) / r->cw), ys = (int)std::floor((sy - r->y) / r->ch), xg = (int)std::floor((gx - r->x) / r->cw), yg = (int)std::floor((gy - r->y) / r->ch);
     auto en = [&](int x, int y) { return x >= 0 && y >= 0 && x < W && y < H; };
     if (!en(xs, ys) || !en(xg, yg) || r->d[xs * H + ys] < 0 || r->d[xg * H + yg] < 0) return Value(0.0);
+    // Mismo origen, destino, tipo y rejilla sin cambios = mismo camino por casillas (la busqueda es determinista): se recuerda y solo se cambian los extremos exactos
+    struct Clave { int k; uint64_t ver; int xs, ys, xg, yg; bool diag; bool operator==(const Clave& o) const { return k == o.k && ver == o.ver && xs == o.xs && ys == o.ys && xg == o.xg && yg == o.yg && diag == o.diag; } };
+    struct Memo { Clave c{-1, 0, 0, 0, 0, 0, false}; bool ok = false; std::vector<std::pair<double, double>> m; };
+    extern bool gAtajos; static Memo tabla[128]; const Clave cl{a[0].ival(), r->ver, xs, ys, xg, yg, diag};
+    Memo& me = tabla[((uint32_t)cl.xs * 73856093u ^ (uint32_t)cl.ys * 19349663u ^ (uint32_t)cl.xg * 83492791u ^ (uint32_t)cl.yg * 2654435761u ^ (uint32_t)cl.k * 40503u) & 127];
+    auto pon_camino = [&](const std::vector<std::pair<double, double>>& mid) {
+        p->px.clear(); p->py.clear(); p->ps.clear(); p->closed = false; p->smooth = false;
+        auto add = [&](double x, double y) { p->px.push_back((float)x); p->py.push_back((float)y); p->ps.push_back(100); };
+        add(gx, gy); for (auto& q : mid) add(q.first, q.second); add(sx, sy); std::reverse(p->px.begin(), p->px.end()); std::reverse(p->py.begin(), p->py.end()); pathCompute(*p);
+    };
+    if (gAtajos && me.c == cl) { if (me.ok) pon_camino(me.m); return Value(me.ok); }
     static std::vector<int> cola; cola.clear(); auto& d = r->d; bool ok = false;
     d[xs * H + ys] = 1; cola.push_back(xs * H + ys);
     for (size_t q = 0; q < cola.size(); q++) {
@@ -209,19 +220,19 @@ VS_FN(mp_grid_path) {   // por anchura desde el origen; primero en recto y luego
         auto pon = [&](bool f, int dx, int dy) { if (f) { int w = (x + dx) * H + y + dy; d[w] = k; cola.push_back(w); } };
         pon(f4, -1, 0); pon(f6, 1, 0); pon(f8, 0, -1); pon(f2, 0, 1); pon(f1, -1, 1); pon(f3, 1, 1); pon(f7, -1, -1); pon(f9, 1, -1);
     }
+    std::vector<std::pair<double, double>> mid;
     if (ok) {
         static const int dx[8] = {-1, 1, 0, 0, -1, 1, -1, 1}, dy[8] = {0, 0, -1, 1, 1, 1, -1, -1};
-        p->px.clear(); p->py.clear(); p->ps.clear(); p->closed = false; p->smooth = false;
-        auto add = [&](double x, double y) { p->px.push_back((float)x); p->py.push_back((float)y); p->ps.push_back(100); };
-        add(gx, gy); int x = xg, y = yg;
+        int x = xg, y = yg;
         while (x != xs || y != ys) {
             int k = d[x * H + y] - 1, m = 0; for (; m < (diag ? 8 : 4); m++) if (en(x + dx[m], y + dy[m]) && d[(x + dx[m]) * H + y + dy[m]] == k) break;
             if (m >= (diag ? 8 : 4)) break;
-            x += dx[m]; y += dy[m]; if (x != xs || y != ys) add(r->x + r->cw * x + r->cw / 2, r->y + r->ch * y + r->ch / 2);
+            x += dx[m]; y += dy[m]; if (x != xs || y != ys) mid.push_back({r->x + r->cw * x + r->cw / 2, r->y + r->ch * y + r->ch / 2});
         }
-        add(sx, sy); std::reverse(p->px.begin(), p->px.end()); std::reverse(p->py.begin(), p->py.end()); pathCompute(*p);
+        pon_camino(mid);
     }
     for (int v : cola) d[v] = 0;
+    if (gAtajos) { me.c = cl; me.ok = ok; me.m = std::move(mid); }
     return Value(ok);
 }
 VS_FN(mp_potential_path_object) {   // pasos de mp_potential_step_object desde donde esta la instancia, que luego vuelve a su sitio

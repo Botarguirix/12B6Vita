@@ -356,7 +356,7 @@ static Value bordeComun(Game& g, Ctx& c, Value* a, int n, bool tr) {
     const double paso = a[5].num(); if (!(paso > 0)) return o ? o(g, c, a, n) : Value();
     const uint32_t antes = g.drawColour; g.drawColour = (uint32_t)a[4].num() & 0xFFFFFF; const std::string t = a[2].toString(); const double x = a[0].num(), y = a[1].num(), d = a[3].num();
     const double xs = tr ? a[6].num() : 1, ys = tr ? a[7].num() : 1, an = tr ? a[8].num() : 0; const uint32_t k = g.drawColour; const float lf = (float)d;
-    for (double L = 45; L < 405.0; L += 360.0 / paso) { const float dir = (float)L;
+    for (double L = 45; L < 405.0; L += 720.0 / paso) { const float dir = (float)L;   // recorte: 4 pasadas (diagonales) en vez de 8; el centro igual
         g.drawText(x + (double)snapF(std::cos(dir * 0.017453292f) * lf), y + (double)snapF(lf * std::sin(dir * -0.017453292f)), t, xs, ys, an, k, k, k, k, g.drawAlpha, -1, -1); }
     g.drawColour = antes; g.drawText(x, y, t, xs, ys, an, antes, antes, antes, antes, g.drawAlpha, -1, -1); return Value();
 }
