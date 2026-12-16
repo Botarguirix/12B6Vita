@@ -382,6 +382,11 @@ static Value natTrad(Game& g, Ctx& c, Value* a, int n) {
     auto it = memo.find(k); if (it != memo.end()) return Value::str(it->second);
     Value r = original(); if (r.isStr()) { if (memo.size() > 4000) memo.clear(); memo[k] = r.toString(); } return r;
 }
+// Menu principal: sin el anuncio de la version de Switch ni el del DLC «The Apostles» (o_menu_switch_button y o_DLC_overlay se quitan al crearse).
+// Con save/dlcmenu (o VS_DLCMENU) vuelven: para cuando se compre el DLC. El motor responde que el DLC no esta comprado.
+bool testFileExists(const std::string& dir, const std::string& base);
+static int gNatQuita[2] = {-1, -1};
+static Value natQuita(Game& g, Ctx& c, Value*, int) { if (c.self) g.destroyInstance(c.self, false); return Value(); }
 static int gNatResto = -1;
 static Value natResto(Game& g, Ctx& c, Value*, int) {
     Instance* s = c.self; if (!s) return Value(); static int vS = -1, vX, vY, vCol, vQ, vLen, vI;
@@ -413,6 +418,7 @@ bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double y
 }
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
+    if (!std::getenv("VS_DLCMENU") && !testFileExists(g.saveDir, "dlcmenu")) for (int k : gNatQuita) if (k >= 0) { g.aot[k] = natQuita; g.aotEnabled = true; }
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
     if (gAtajos && !std::getenv("VS_SINTRAD") && gNatTrad >= 0 && g.aot[gNatTrad] != natTrad) { gTradOrig = g.aot[gNatTrad]; g.aot[gNatTrad] = natTrad; g.aotEnabled = true; }
     if (gAtajos && gNatBorde >= 0 && g.aot[gNatBorde] != natBorde) { logf("[atajos] textos con borde en C++\n"); gBordeOrig = g.aot[gNatBorde]; g.aot[gNatBorde] = natBorde; g.aotEnabled = true; } if (gAtajos && gNatBordeT >= 0 && g.aot[gNatBordeT] != natBordeT) { gBordeTOrig = g.aot[gNatBordeT]; g.aot[gNatBordeT] = natBordeT; g.aotEnabled = true; }
@@ -435,7 +441,7 @@ void ponNativos(Game& g, bool si) {
     for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "scr_mb") { g.funcs[i] = natMb; g.funcScript[i] = -1; }
         else if (g.d.functions[i] == "scr_chance_value") { gAzar = g.funcScript[i]; g.funcs[i] = azar; } else if (g.d.functions[i] == "scr_bubble_message") { gGlobo[0] = g.funcScript[i]; g.funcs[i] = globo0; } else if (g.d.functions[i] == "talk_message") { gGlobo[1] = g.funcScript[i]; g.funcs[i] = globo1; } else if (g.d.functions[i] == "scr_dialog") { gDialogo = g.funcScript[i]; g.funcs[i] = dialogo; }
     for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
-    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Object_o_menu_switch_button_Create_0") gNatQuita[0] = (int)i; else if (g.d.codes[i].name == "gml_Object_o_DLC_overlay_Create_0") gNatQuita[1] = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
     if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
 }

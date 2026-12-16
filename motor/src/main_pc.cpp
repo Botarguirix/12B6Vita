@@ -24,7 +24,6 @@ namespace vs { extern int gWinW, gWinH; extern std::vector<std::string> gLangDir
 
 // Fuente alternativa del menu de MODS en PC (solo para probar): una TTF de Windows con stb_truetype. En la Vita se usa
 // la fuente del sistema de la consola (main_vita.cpp); ningun archivo de fuente va en el VPK ni en el repositorio.
-#define STB_TRUETYPE_IMPLEMENTATION
 #include "../third_party/stb_truetype.h"
 namespace vs {
 extern bool (*gFontOpen)(float px, float& ascent, float& lineH);
@@ -208,6 +207,7 @@ int main(int argc, char** argv) {
         gWinW = 1920; gWinH = 1080;   // el juego esta pensado para 1920x1080; se dibuja a 960x540
     }
     if (detSeed >= 0) { game.det = true; game.detSeed = (uint32_t)detSeed; }
+    vs::gFuentesDirs = {saveDir + "/../fuentes", "motor/vita/fuentes"};   // .ttf propias o las 15 libres del repo (menu MODS > Fuente)
     vs::gLangDirs = {saveDir + "/../lang", "lang"};   // traduccion: junto a las partidas o en la carpeta lang del repo
     game.in.gpConnected = SDL_NumJoysticks() > 0 || std::getenv("VS_FAKEPAD");   // el juego mira si hay mando solo al arrancar
     if (!game.init(dataDir, gameDir, saveDir, err)) { std::printf("error: %s\n", err.c_str()); return 1; }

@@ -521,7 +521,15 @@ static const std::string* iniGet(Game& g, const Value& s, const Value& k) {
     auto jt = it->second.find(k.toString()); if (jt == it->second.end()) return nullptr;
     return &jt->second;
 }
-VS_FN(ini_read_real) { const std::string* v = iniGet(g, a[0], a[1]); return v ? Value(std::atof(v->c_str())) : a[2]; }
+extern bool gAtajos;
+VS_FN(ini_read_real) {
+    const std::string* v = iniGet(g, a[0], a[1]); if (v) return Value(std::atof(v->c_str()));
+#ifdef __vita__
+    // Calidad grafica: sin valor guardado arranca en Bajo (una sola capa de sombra); se cambia en video y se guarda. sinatajos12 la deja en Alto
+    if (gAtajos && a[0].isStr() && a[1].isStr() && a[0].sref() == "graphics" && a[1].sref() == "quality") return Value(0.0);
+#endif
+    return a[2];
+}
 void langTranslateRead(std::string& s);   // lang.cpp: textos guardados en la partida, al idioma activo
 VS_FN(ini_read_string) { const std::string* v = iniGet(g, a[0], a[1]); std::string r = v ? *v : a[2].toString(); langTranslateRead(r); return Value::str(r); }
 VS_FN(ini_write_real) {

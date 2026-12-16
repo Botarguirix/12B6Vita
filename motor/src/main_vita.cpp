@@ -28,7 +28,7 @@
 #include <pthread.h>
 #include "convert.h"
 #include "runtime.h"
-namespace vs { void guionMando(Game& g, const std::string& dir); }   // fn_gms1.cpp
+namespace vs { void guionMando(Game& g, const std::string& dir); extern bool gGuionBoton[16]; }   // fn_gms1.cpp
 #include "bgio.h"
 #include "gfx.h"
 #include "debugtour.h"
@@ -375,6 +375,7 @@ int main(int, char**) {
         gWinW = 1920; gWinH = 1080;   // el juego esta pensado para 1920x1080; se dibuja a 960x540
     }
     SceIoStat st;
+    vs::gFuentesDirs = {root + "/fuentes", "app0:fuentes"};   // .ttf propias y las 15 libres del VPK (menu MODS > Fuente)
     vs::gLangDirs = {root + "/lang", "app0:lang"};   // traduccion: ux0:data/12b6/lang (para probar) o la del VPK
     { SceIoStat sst; if (sceIoGetstat((saveDir + "/sinatajos").c_str(), &sst) >= 0) vs::gYycSinAtajos = true; }   // atajos nativos desactivados (comparar)
     if (vs::testFileExists(saveDir, "sincachefog")) setenv("VS_SINCACHEFOG", "1", 1);   // comparar: barreras de jefe sin repetir los quads grabados
@@ -502,7 +503,7 @@ int main(int, char**) {
         g[0] = b & SCE_CTRL_CROSS; g[1] = b & SCE_CTRL_CIRCLE; g[2] = b & SCE_CTRL_SQUARE; g[3] = b & SCE_CTRL_TRIANGLE;
         g[4] = b & SCE_CTRL_LTRIGGER; g[5] = false; g[6] = false;   // L = L1 (amartillar), R = R2 (disparar); panel trasero: L2 (autoapuntar) y R1 (lanzar)
         g[7] = b & SCE_CTRL_RTRIGGER;
-        g[8] = b & SCE_CTRL_SELECT; if (g[8]) g[5] = true;   /* SELECT = R1 (dinamita) */ g[9] = b & SCE_CTRL_START; g[10] = false; g[11] = false;
+        g[8] = b & SCE_CTRL_SELECT; /* SELECT abre MODS: la dinamita va en el panel trasero derecho (o donde se ponga en MODS > Controles) */ g[9] = b & SCE_CTRL_START; g[10] = false; g[11] = false;
         g[12] = b & SCE_CTRL_UP; g[13] = b & SCE_CTRL_DOWN; g[14] = b & SCE_CTRL_LEFT; g[15] = b & SCE_CTRL_RIGHT;
         SceTouchData touch{};
         if (sceTouchPeek(SCE_TOUCH_PORT_BACK, &touch, 1) > 0)
@@ -514,6 +515,7 @@ int main(int, char**) {
             SceTouchData ft{}; game.in.mb[0] = sceTouchPeek(SCE_TOUCH_PORT_FRONT, &ft, 1) > 0 && ft.reportNum > 0;
             if (game.in.mb[0]) { game.in.mx = ft.report[0].x; game.in.my = std::max(0.f, std::min(1079.f, (float)ft.report[0].y - 4)); }
         }
+        { const bool fuente[8] = {g[0], g[1], g[2], g[3], g[4], g[7], g[6], g[5]}; vs::mando12Aplicar(game, fuente); }   // MODS > Controles
         auto axis = [](uint8_t v) { float f = (v - 128) / 127.f; return std::fabs(f) < 0.15f ? 0.f : std::max(-1.f, std::min(1.f, f)); };
         game.in.gpAxis[0] = axis(pad.lx); game.in.gpAxis[1] = axis(pad.ly);
         game.in.gpAxis[2] = axis(pad.rx); game.in.gpAxis[3] = axis(pad.ry);
@@ -527,7 +529,8 @@ int main(int, char**) {
         if (b & SCE_CTRL_UP) cb |= 1; if (b & SCE_CTRL_DOWN) cb |= 2; if (b & SCE_CTRL_LEFT) cb |= 4; if (b & SCE_CTRL_RIGHT) cb |= 8;
         if (b & SCE_CTRL_CROSS) cb |= 16; if (b & SCE_CTRL_CIRCLE) cb |= 32; if (b & SCE_CTRL_SELECT) cb |= 64;
         if (b & SCE_CTRL_LTRIGGER) cb |= 128; if (b & SCE_CTRL_RTRIGGER) cb |= 256;
-        bool cheatPause = false;
+        if (vs::gGuionBoton[8]) cb |= 64; if (vs::gGuionBoton[12]) cb |= 1; if (vs::gGuionBoton[13]) cb |= 2; if (vs::gGuionBoton[14]) cb |= 4; if (vs::gGuionBoton[15]) cb |= 8; if (vs::gGuionBoton[0]) cb |= 16; if (vs::gGuionBoton[1]) cb |= 32;   // pruebas: el guion tambien maneja el menu MODS
+        const bool cheatPause = vs::cheatsInput(game, cb);   // menu MODS abierto: el juego se pausa y no recibe el mando
         uint64_t t0 = sceKernelGetProcessTimeWide();
         if (!cheatPause) {
             vs::keysApplyPad(game); vs::guionMando(game, saveDir);

@@ -151,6 +151,7 @@ VS_FN(audio_is_paused) { int i = a[0].ival(); return Value(audio::paused(i >= kI
 // Prueba: save/guion.txt, mando programado. Lineas "FRAME DURACION b BOTON" (0 X, 1 O, 2 cuadrado, 3 triangulo, 4 L1, 5 R1, 6 L, 7 R, 9 START)
 // "FRAME DURACION m X Y" (raton, 1920x1080), "FRAME DURACION k BOTON" (0 izquierdo, 1 derecho)
 // o "FRAME DURACION e EJE VALOR" (0-1 izquierdo, 2-3 derecho; -1 a 1). "info N" anota el submarino cada N frames.
+bool gGuionBoton[16] = {};   // botones del guion que tambien cuentan como pulsados en main_vita (menu MODS: SELECT = 8, cruz = 0...)
 void guionMando(Game& g, const std::string& dir) {
     struct Ev { int f, d; char t; int k; float v; }; static std::vector<Ev> ev; static int info = 0; static bool leido = false; struct Gl { int f, v; double x; }; static std::vector<Gl> glob;   // "global FRAME NOMBRE VALOR"
     if (!leido) {
@@ -164,12 +165,12 @@ void guionMando(Game& g, const std::string& dir) {
     for (auto& q : glob) if (q.f == g.frame) g.globals[q.v] = Value(q.x);
     if (ev.empty() && !info) return;
     static bool puesto[32] = {}; static bool eje[4] = {};
-    for (int k = 0; k < 32; k++) if (puesto[k]) { puesto[k] = false; g.in.gpBtn[k] = false; }
+    for (int k = 0; k < 32; k++) if (puesto[k]) { puesto[k] = false; g.in.gpBtn[k] = false; if (k < 16) gGuionBoton[k] = false; }
     static bool boton[3] = {}; for (int k = 0; k < 3; k++) if (boton[k]) { boton[k] = false; g.in.mb[k] = false; }
     for (int k = 0; k < 4; k++) if (eje[k]) { eje[k] = false; g.in.gpAxis[k] = 0; }
     g.in.gpConnected = true;
     for (auto& e : ev) if (g.frame >= e.f && g.frame < e.f + e.d) {
-        if (e.t == 'b' && e.k >= 0 && e.k < 32) g.in.gpBtn[e.k] = puesto[e.k] = true;
+        if (e.t == 'b' && e.k >= 0 && e.k < 32) { g.in.gpBtn[e.k] = puesto[e.k] = true; if (e.k < 16) gGuionBoton[e.k] = true; }
         else if (e.t == 'm') { g.in.mx = (float)e.k; g.in.my = e.v; } else if (e.t == 'k' && e.k >= 0 && e.k < 3) g.in.mb[e.k] = boton[e.k] = true;
         else if (e.t == 'e' && e.k >= 0 && e.k < 4) { g.in.gpAxis[e.k] = e.v; eje[e.k] = true; }
     }

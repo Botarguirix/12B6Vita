@@ -348,7 +348,7 @@ void debugTourInit(Game& g, const std::string& saveDir) {
     if (testExists(saveDir, "drawdebug")) gfx::gUploadDebug = true;
     gUnlockChars = testExists(saveDir, "unlockchars"); gVarUnlockChar = varByName(g, "unlock_char");
     if (gUnlockChars) logf("[prueba] personajes desbloqueados (global.unlock_char = 1, variable %d)\n", gVarUnlockChar);
-    gVarHp = varByName(g, "hp"); gVarHpMax = varByName(g, "hp_max"); gVarDeath = varByName(g, "death"); gObjPlayer = objByName(g, "player_wyatt"); if (gObjPlayer < 0) gObjPlayer = objByName(g, "oPlayer");
+    gVarHp = varByName(g, "hp"); gVarHpMax = varByName(g, "hp_max"); gVarDeath = varByName(g, "death"); gObjPlayer = objByName(g, "player_wyatt"); if (gObjPlayer < 0) gObjPlayer = objByName(g, "oPlayer"); if (gObjPlayer < 0) gObjPlayer = objByName(g, "o_player");
     cheatsInit(g);
     if (gGod) logf("[prueba] modo sin morir activo (hp=%d hp_max=%d jugador=%d)\n", gVarHp, gVarHpMax, gObjPlayer);
     if (FILE* f = std::fopen(testPath(saveDir, "tour.txt").c_str(), "r")) {
@@ -714,7 +714,13 @@ int gLogroResetArm = 0;   // C_LOGROS: el primer X pide confirmacion, el segundo
 // Momodora: solo las opciones que tienen sentido en este juego
 bool itemVisible(int k) { return !gMomoDraw || k == C_GOD || k == C_WARP || k == C_PERF || k == C_FOG || k == C_ORBES || k == C_HOJAS || k == C_FONT || k == C_TSIZE || k == C_CLOSE; }
 int stepSel(int sel, int d) { for (int i = 0; i < C_COUNT; i++) { sel = (sel + d + C_COUNT) % C_COUNT; if (itemVisible(sel)) return sel; } return sel; }
-enum { M_LANG, M_FONT, M_TSIZE, M_ICONS, M_TOUCH, M_HUD, M_LOGROS, M_CLOSE, M_COUNT };
+enum { M_LANG, M_FONT, M_TSIZE, M_ICONS, M_TOUCH, M_HUD, M_LOGROS, M_CTL0, M_CTL1, M_CTL2, M_CTL3, M_CTL4, M_CTL5, M_CTL6, M_CTLRESET, M_CLOSE, M_COUNT };
+// 12B6: de MODS solo tienen sentido la fuente, el texto, los botones, el panel trasero y los controles (idioma, HUD y logros son de otros juegos)
+bool modVisible(int k) { return k == M_FONT || k == M_TSIZE || k == M_ICONS || k == M_TOUCH || (k >= M_CTL0 && k <= M_CTLRESET) || k == M_CLOSE; }
+int modStep(int sel, int d) { for (int i = 0; i < M_COUNT; i++) { sel = (sel + d + M_COUNT) % M_COUNT; if (modVisible(sel)) return sel; } return sel; }
+const char* kCtlAccion[7] = {"Disparar", "Amartillar (apuntar)", "Acción / aceptar", "Cambiar de arma", "Recargar", "Lanzar dinamita", "Autoapuntar"};
+const char* kCtlFuente[8] = {"Cruz", "Círculo", "Cuadrado", "Triángulo", "L", "R", "Panel trasero izq.", "Panel trasero der."};
+const int kCtlDefecto[7] = {5, 4, 0, 1, 2, 7, 6};
 bool gLogroList = false; int gLogroTop = 0;   // lista de logros (MODS -> Logros)
 const char* kFontNames[] = {"Original", "Sistema negrita", "Sistema normal", "Sistema estrecha", "Sistema con remates"};
 const int kTsizeSteps[] = {100, 90, 80, 70};
@@ -729,7 +735,7 @@ void modsLoad() {
     while (std::fscanf(f, " %63[^=]=%d", k, &v) == 2) {
         std::string s = k;
         if (s == "lang") gMods.lang = std::max(0, std::min(1, v));
-        else if (s == "font") gMods.font = std::max(0, std::min(4, v));
+        else if (s == "font") gMods.font = std::max(0, std::min(99, v));
         else if (s == "tsize") gMods.tsize = std::max(70, std::min(100, v));
         else if (s == "icons") gMods.icons = std::max(0, std::min(1, v));
         else if (s == "touch") gMods.touch = std::max(0, std::min(2, v));
@@ -737,6 +743,10 @@ void modsLoad() {
         else if (s == "barreras") gMods.fog = std::max(0, std::min(4, v));
         else if (s == "orbes") gMods.orbes = std::max(0, std::min(1, v));
         else if (s == "hojas") gMods.hojas = std::max(0, std::min(2, v));
+        else if (s == "mapa12") {   // 1 y la fuente de cada accion (17402126): siete cifras de 0 a 7
+            int m[7], r = v; for (int k = 6; k >= 0; k--) { m[k] = r % 10; r /= 10; }
+            bool ok = r == 1; for (int k = 0; k < 7; k++) ok &= m[k] < 8; if (ok) std::copy(m, m + 7, gMods.mapa12);
+        }
         else if (s == "mando1" || s == "mando2") {   // 1 y el boton de cada accion (1025431); solo si estan los seis
             int m[6], vistos = 0, r = v; for (int k = 5; k >= 0; k--) { m[k] = r % 10; r /= 10; if (m[k] < 6) vistos |= 1 << m[k]; }
             if (r == 1 && vistos == 63) std::copy(m, m + 6, gMods.mando[s == "mando2"]);
@@ -748,6 +758,7 @@ void modsLoad() {
 void modsSave() {
     if (FILE* f = std::fopen((gSaveDir + "/mods.ini").c_str(), "w")) {
         std::fprintf(f, "lang=%d\nfont=%d\ntsize=%d\nicons=%d\ntouch=%d\nhud=%d\nbarreras=%d\norbes=%d\nhojas=%d\n", gMods.lang, gMods.font, gMods.tsize, gMods.icons, gMods.touch, gMods.hud, gMods.fog, gMods.orbes, gMods.hojas);
+        { int v = 1; for (int b : gMods.mapa12) v = v * 10 + b; std::fprintf(f, "mapa12=%d\n", v); }
         for (int t = 0; t < 2; t++) { int v = 1; for (int b : gMods.mando[t]) v = v * 10 + b; std::fprintf(f, "mando%d=%d\n", t + 1, v); }
         std::fclose(f);
     }
@@ -785,7 +796,7 @@ std::string label(Game& g, int k) {
         case C_ORBES: return std::string("Orbes de jefe: < ") + (gMods.orbes ? "Agrupados" : "Original") + " >";
         case C_HOJAS: { const char* t[3] = {"Original", "Menos", "Mínimas"}; return std::string("Hojas al golpear: < ") + t[gMods.hojas] + " >"; }
         // 03-12 (pedido del usuario): probar fuentes al momento, la original se ve borrosa en la Vita. Se guarda en mods.ini
-        case C_FONT: return std::string("Fuente: < ") + kFontNames[gMods.font] + " >";
+        case C_FONT: return std::string("Fuente: < ") + letraNombre(gMods.font) + " >";
         case C_TSIZE: return "Tamaño del texto: < " + std::to_string(gMods.tsize) + " % >";
         case C_LOGROS: return gLogroResetArm ? "¿Seguro? X otra vez borra los " + std::to_string(logrosHechos()) + " logros"
                                              : "Reiniciar logros (" + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()) + ")";
@@ -828,13 +839,15 @@ void joyIconsApply(Game& g) {
 std::string modLabel(int k) {
     switch (k) {
         case M_LANG: return std::string("Idioma / Language: < ") + (gMods.lang ? "Español" : "English") + " >";
-        case M_FONT: return std::string("Fuente / Font: < ") + kFontNames[gMods.font] + " >";
+        case M_FONT: return std::string("Fuente / Font: < ") + letraNombre(gMods.font) + " >";
         case M_TSIZE: return std::string("Tamaño del texto / Text size: < ") + std::to_string(gMods.tsize) + " % >";
         case M_ICONS: return std::string("Botones / Buttons: < ") + (gMods.icons ? "PS Vita" : "Original (Xbox)") + " >";
         case M_TOUCH: {
             const char* t[3] = {"Apagado / Off", "Solo arriba / Top only", "Entero / Full"};
             return std::string("Panel trasero / Rear touch: < ") + t[gMods.touch] + " >";
         }
+        case M_CTL0: case M_CTL1: case M_CTL2: case M_CTL3: case M_CTL4: case M_CTL5: case M_CTL6: return std::string(kCtlAccion[k - M_CTL0]) + ": < " + kCtlFuente[gMods.mapa12[k - M_CTL0]] + " >";
+        case M_CTLRESET: return "Controles: volver a los de fábrica";
         case M_LOGROS: return "Logros: " + std::to_string(logrosHechos()) + " de " + std::to_string(logrosTotal()) + "  (pausa > Opciones > Logros)";
         case M_HUD: return std::string("HUD: < ") + std::to_string(gMods.hud) + " % >" + (gMods.hud == 100 ? " (original)" : "");
         default: return "Cerrar / Close";
@@ -844,17 +857,27 @@ void modActivate(Game& g, int k, int dir) {
     int d = dir == 0 ? 1 : dir;
     switch (k) {
         case M_LANG: gMods.lang ^= 1; say(gMods.lang ? "Español: se aplica al volver al menú principal (Salir) o al abrir el juego" : "English: applies when you return to the main menu (Quit) or restart"); break;
-        case M_FONT: gMods.font = (gMods.font + d + 5) % 5; break;
+        case M_FONT: { const int n = letraTotal(); gMods.font = ((gMods.font >= n ? 0 : gMods.font) + d + n) % n; break; }
         case M_TSIZE: { int i = 0; while (i < 3 && kTsizeSteps[i] != gMods.tsize) i++; i = (i + d + 4) % 4; gMods.tsize = kTsizeSteps[i]; break; }
         case M_ICONS: gMods.icons ^= 1; break;
         case M_TOUCH: gMods.touch = (gMods.touch + d + 3) % 3; break;
         case M_HUD: { int i = 0; while (i < 4 && kHudSteps[i] != gMods.hud) i++; i = (i + d + 5) % 5; gMods.hud = kHudSteps[i]; gHudPercent = gMods.hud; break; }
+        case M_CTL0: case M_CTL1: case M_CTL2: case M_CTL3: case M_CTL4: case M_CTL5: case M_CTL6: { int& v = gMods.mapa12[k - M_CTL0]; v = (v + d + 8) % 8; break; }
+        case M_CTLRESET: if (dir == 0) { std::copy(kCtlDefecto, kCtlDefecto + 7, gMods.mapa12); say("Controles de fábrica"); } else return; break;
         case M_LOGROS: return;   // la lista esta en el juego: pausa > Mapa/Opc. > Logros (logros.cpp)
         case M_CLOSE: if (dir == 0) { gMenuOpen = false; gBlockInput = true; } return;
     }
     (void)g; modsSave();
 }
 
+// 12B6: botones del juego segun MODS > Controles. Con los de fabrica no se toca nada. Solo en partida y sin la pausa abierta (los menus siguen con cruz y circulo)
+void mando12AplicarI(Game& g, const bool* s) {
+    static int oJug = -2, oPausa = -2; if (oJug == -2) { oJug = objByName(g, "o_player"); oPausa = objByName(g, "o_pause_menu"); }
+    if (gMenuOpen || std::equal(gMods.mapa12, gMods.mapa12 + 7, kCtlDefecto)) return;
+    if (oJug < 0 || !g.firstOf(oJug) || (oPausa >= 0 && g.firstOf(oPausa))) return;
+    const int* m = gMods.mapa12; bool* b = g.in.gpBtn;
+    b[7] = s[m[0]]; b[4] = s[m[1]]; b[0] = s[m[2]]; b[1] = s[m[3]]; b[2] = s[m[4]]; b[5] = s[m[5]]; b[6] = s[m[6]];
+}
 void activate(Game& g, int k, int dir) {   // dir 0 = X; -1/+1 = izquierda/derecha
     switch (k) {
         case C_GOD: gGod = !gGod; setFlagFile("godmode", gGod); say(gGod ? "Modo dios activado" : "Modo dios desactivado"); break;
@@ -867,7 +890,7 @@ void activate(Game& g, int k, int dir) {   // dir 0 = X; -1/+1 = izquierda/derec
         case C_FOG: gMods.fog = (gMods.fog + (dir ? dir : 1) + 5) % 5; modsSave(); break;
         case C_ORBES: gMods.orbes = 1 - gMods.orbes; modsSave(); break;
         case C_HOJAS: gMods.hojas = (gMods.hojas + (dir ? dir : 1) + 3) % 3; modsSave(); break;
-        case C_FONT: gMods.font = (gMods.font + (dir ? dir : 1) + 5) % 5; modsSave(); break;   // atlas nuevo en el siguiente dibujo (altOn)
+        case C_FONT: { const int n = letraTotal(); gMods.font = ((gMods.font >= n ? 0 : gMods.font) + (dir ? dir : 1) + n) % n; modsSave(); break; }   // atlas nuevo en el siguiente dibujo (altOn)
         case C_TSIZE: { int i = 0; while (i < 3 && kTsizeSteps[i] != gMods.tsize) i++; i = (i + (dir ? dir : 1) + 4) % 4; gMods.tsize = kTsizeSteps[i]; modsSave(); break; }
         case C_LOGROS:
             if (dir != 0) break;
@@ -964,7 +987,7 @@ void drawOverlay(Game& g) {
     }
     if (gMenuOpen && gMenu == 4) { momoLogrosDibujar(g, gVerOcultos); return; }
     if (gMenuOpen) {
-        float x0 = W * 0.5f - 320, y0 = H * 0.5f - 200, x1 = W * 0.5f + 320, y1 = H * 0.5f + 200;
+        float x0 = W * 0.5f - 320, y0 = H * 0.5f - (gMenu == 2 ? 232.f : 200.f), x1 = W * 0.5f + 320, y1 = H * 0.5f + (gMenu == 2 ? 232.f : 200.f);
         overlayRect(0, 0, (float)W, (float)H, 0, 0.45f);
         overlayRect(x0, y0, x1, y1, 0x201010, 0.92f);
         overlayRect(x0, y0, x1, y0 + 3, 0x00CCFF, 1);
@@ -983,12 +1006,12 @@ void drawOverlay(Game& g) {
         overlayText(g, x0 + 20, y0 + 12, mods ? "MODS" : "TRUCOS", 0.6, 0x00CCFF, 1);
         int n = mods ? M_COUNT : C_COUNT, sel = mods ? gSelMods : gSel;
         for (int k = 0, row = 0; k < n; k++) {
-            if (!mods && !itemVisible(k)) continue;
-            float y = y0 + 56 + (row++) * 34;
-            if (k == sel) overlayRect(x0 + 10, y - 4, x1 - 10, y + 28, 0x604020, 0.95f);
+            if (mods ? !modVisible(k) : !itemVisible(k)) continue;
+            float y = y0 + 56 + (row++) * (mods ? 29 : 34);
+            if (k == sel) overlayRect(x0 + 10, y - 4, x1 - 10, y + (mods ? 25 : 28), 0x604020, 0.95f);
             overlayText(g, x0 + 24, y, mods ? modLabel(k) : label(g, k), 0.45, k == sel ? 0x00E0FF : 0xFFFFFF, 1);
         }
-        overlayText(g, x0 + 20, y1 - 32, mods ? "\x11 / Izq / Der cambiar - \x12 o SELECT cerrar   (SELECT + L + R: trucos)"
+        overlayText(g, x0 + 20, y1 - 32, mods ? "\x11 / Izq / Der cambiar - \x12 o SELECT cerrar"
                                               : "\x11 elegir - Izq/Der cambiar (L/R de 10 en 10) - \x12 o SELECT cerrar", 0.35, 0xB0B0B0, 1);
     }
     if (gMsgFrames > 0) {
@@ -1082,13 +1105,14 @@ void cheatsStep(Game& g) {
     if (gMsgFrames > 0) gMsgFrames--;
 }
 
+void mando12Aplicar(Game& g, const bool* s) { mando12AplicarI(g, s); }
 bool cheatsInput(Game& g, uint32_t b) {
     if (gMomoDraw) b |= (g.in.gpBtn[2] ? 512 : 0) | (g.in.gpBtn[3] ? 1024 : 0);   // cuadrado y triangulo
     uint32_t pr = b & ~gPrevBtn; gPrevBtn = b;
     auto clearPad = [&]() { for (bool& x : g.in.gpBtn) x = false; for (float& a : g.in.gpAxis) a = 0; };
     if (!gMenuOpen && logroScreenInput(g, b, pr)) { clearPad(); return true; }   // pantalla de logros (opciones de la pausa)
     if (!gMenuOpen && bossRushModeInput(g, b, false)) return true;
-    if (!gMenuOpen && gMomoDraw) {   // Momodora: SELECT es del juego; solo SELECT + L + R abre TRUCOS (sin MODS)
+    if (!gMenuOpen && false) {   // (12B6: gMomoDraw vale true por el orden de dibujo, pero aqui SELECT abre MODS) Momodora: SELECT es del juego; solo SELECT + L + R abre TRUCOS (sin MODS)
         if (gBlockInput) { if (b == 0) gBlockInput = false; else { clearPad(); return false; } }
         if ((b & 64) && (b & 128) && (b & 256) && (pr & (64 | 128 | 256))) {
             gMenu = 1; gMenuOpen = true; gRepeat = 0; if (!itemVisible(gSel)) gSel = stepSel(gSel, 1); clearPad(); return true;
@@ -1102,13 +1126,13 @@ bool cheatsInput(Game& g, uint32_t b) {
         // SELECT: al soltarlo abre MODS; si mientras se mantiene se pulsan L y R, abre TRUCOS
         if (pr & 64) { gSelectHeld = true; gSelectUsed = false; gSelectLR = false; }
         if (gSelectHeld) {
-            if ((b & 64) && (b & 128) && (b & 256) && !gSelectUsed) {
+            if ((b & 64) && (b & 128) && (b & 256) && !gSelectUsed && false) {   // 12B6: TRUCOS es de otros juegos (variables que aqui no existen)
                 gSelectUsed = true; gMenu = 1; gLogroResetArm = 0; gMenuOpen = true; gRepeat = 0; clearPad(); return true;
             }
             if (b & (128 | 256)) gSelectLR = true;   // tocar L o R con SELECT nunca abre MODS al soltar
             if (!(b & 64)) {
                 gSelectHeld = false;
-                if (!gSelectUsed && !gSelectLR) { gMenu = 2; gMenuOpen = true; gRepeat = 0; clearPad(); return true; }
+                if (!gSelectUsed && !gSelectLR) { logf("[mods] menu abierto\n"); gMenu = 2; gMenuOpen = true; gRepeat = 0; clearPad(); return true; }
             }
             clearPad();   // mientras se mantiene SELECT el juego no recibe el mando (SELECT no tiene uso en el juego)
             return false;
@@ -1130,8 +1154,9 @@ bool cheatsInput(Game& g, uint32_t b) {
         return true;
     }
     if (gMenu == 2) {
-        if (act & 1) gSelMods = (gSelMods + M_COUNT - 1) % M_COUNT;
-        if (act & 2) gSelMods = (gSelMods + 1) % M_COUNT;
+        if (!modVisible(gSelMods)) gSelMods = modStep(gSelMods, 1);
+        if (act & 1) gSelMods = modStep(gSelMods, -1);
+        if (act & 2) gSelMods = modStep(gSelMods, +1);
         if (pr & 4) modActivate(g, gSelMods, -1);
         if (pr & 8) modActivate(g, gSelMods, +1);
         if (gMenuOpen && (pr & 16)) modActivate(g, gSelMods, 0);

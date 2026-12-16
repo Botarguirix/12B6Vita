@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <vector>
 
 namespace vs {
 class Game;
@@ -14,6 +15,7 @@ void debugTourAfterFrame(Game& g, double stepMs, double drawMs, double frameMs);
 // true si el juego debe quedarse en pausa este frame; si un menu esta abierto (o se acaba de cerrar y siguen botones
 // pulsados) borra la entrada del mando para el juego.
 bool cheatsInput(Game& g, uint32_t buttons);
+void mando12Aplicar(Game& g, const bool* fuente);   // 8 fuentes de la Vita (ver ModsCfg::mapa12): pone los botones del juego segun MODS > Controles
 
 // Opciones del menu de MODS (save/mods.ini): no son trampas, son ajustes del port.
 struct ModsCfg {
@@ -28,9 +30,15 @@ struct ModsCfg {
     // esquivar, usar objeto, cambiar objeto. Botones: 0 cruz, 1 circulo, 2 cuadrado, 3 triangulo, 4 L, 5 R. Siempre los seis, sin repetir.
     int mando[2][6] = {{0, 2, 5, 4, 3, 1}, {0, 2, 1, 4, 3, 5}};
     int hojas = 1;   // hojas al acertar un golpe (TRUCOS): 0 original (9), 1 menos (4), 2 minimas (2)
+    // 12B6: boton de la Vita de cada accion del juego (menu MODS > Controles): disparar, amartillar, accion, cambiar arma, recargar, lanzar dinamita, autoapuntar.
+    // Fuentes: 0 cruz, 1 circulo, 2 cuadrado, 3 triangulo, 4 L, 5 R, 6 panel trasero izq., 7 panel trasero der.
+    int mapa12[7] = {5, 4, 0, 1, 2, 7, 6};
     int hud = 50;    // tamano del HUD en % (9.4): 100 original, 50 por defecto (pedido del usuario: al menos 50 % mas pequeno)
 };
 extern ModsCfg gMods;
+int letraTotal();                 // fuentes del menu MODS: original, 4 del sistema y las .ttf encontradas (fn_draw.cpp)
+std::string letraNombre(int k);
+extern std::vector<std::string> gFuentesDirs;   // carpetas con .ttf (las pone cada plataforma)
 bool fichaControles(int tipo);   // el juego va a dibujar su ficha de teclado o mando: true = la sustituye la de la Vita (controles.png)
 void fichaIconos(int tipo);
 void momoLogrosAbrir();   // pantalla de logros (pestana de la pausa)
