@@ -322,7 +322,7 @@ void duerme(Game& g) {
         int n[9] = {}; for (uint8_t c : cl) n[c]++; logf("[atajos] objetos inertes %d, duermen lejos %d\n", n[INERTE], n[LEJOS]);
     }
     bool viaja = false; for (int m : mueve) if (m >= 0 && !g.instancesOf(m).empty()) viaja = true;   // trenes, balsa y diligencia mueven el escenario: nadie duerme
-    const ViewState& v = g.views[0]; const double x0 = v.xview - 500, x1 = v.xview + v.wview + 500, y0 = v.yview - 500, y1 = v.yview + v.hview + 500; static int sala = -1, desde = 0; if (sala != g.room) { sala = g.room; desde = g.frame; }
+    const ViewState& v = g.views[0]; const double x0 = v.xview - 500, x1 = v.xview + v.wview + 500, y0 = v.yview - 500, y1 = v.yview + v.hview + 500; static int sala = -1, desde = 0; static uint64_t serie = 0; extern uint64_t gSalaSerie; if (sala != g.room || serie != gSalaSerie) { sala = g.room; serie = gSalaSerie; desde = g.frame; }   // tambien al reiniciar la misma sala: la vista aun no sigue al jugador
     const bool listo = !viaja && g.viewsEnabled && g.frame > desde + 60;
     int restos = 0; if (listo && !(g.frame & 15)) { for (auto& p : g.insts) restos += p->alive && p->obj >= 0 && cl[p->obj] == RESTO; if (restos > 40) for (auto& p : g.insts) if (restos > 40 && p->alive && p->obj >= 0 && cl[p->obj] == RESTO) { g.destroyInstance(p.get(), false); restos--; } }
     for (auto& p : g.insts) {   // cada instancia se revisa uno de cada 8 pasos
@@ -382,14 +382,6 @@ static Value natTrad(Game& g, Ctx& c, Value* a, int n) {
     auto it = memo.find(k); if (it != memo.end()) return Value::str(it->second);
     Value r = original(); if (r.isStr()) { if (memo.size() > 4000) memo.clear(); memo[k] = r.toString(); } return r;
 }
-// o_enemy, Alarm 1 (ver y oir al jugador, cada Reaction = 1,4 pasos): sin objetivo, el siguiente aviso tarda el doble. Recorte de logica (ver a 85 ms en vez de 45); lo quita sinatajos12
-static int gNatVer = -1; static Game::AotFn gVerOrig = nullptr;
-static Value natVer(Game& g, Ctx& c, Value* a, int n) {
-    static int vT = -1, vR = -1; if (vT < 0) { vT = vR = 0; for (size_t k = 0; k < g.d.varNames.size(); k++) { if (g.d.varNames[k] == "have_target") vT = (int)k; else if (g.d.varNames[k] == "Reaction") vR = (int)k; } }
-    Instance* s = c.self; Game::AotFn nat = g.aot[gNatVer]; g.aot[gNatVer] = gVerOrig; Value r = g.call(gNatVer, c, a, n); g.aot[gNatVer] = nat;
-    if (s && s->alive && s->alarm[1] > 0) { const Value* t = s->vars.get(vT); const Value* q = s->vars.get(vR); if (t && q && t->num() == 0 && q->num() > 0 && q->num() < 5) s->alarm[1] += q->num(); }
-    return r;
-}
 static int gNatResto = -1;
 static Value natResto(Game& g, Ctx& c, Value*, int) {
     Instance* s = c.self; if (!s) return Value(); static int vS = -1, vX, vY, vCol, vQ, vLen, vI;
@@ -421,7 +413,6 @@ bool botonVita(Game& g, int spr, int fi, double x, double y, double xs, double y
 }
 static int gNatCaja = -1, gNatSuelo = -1, gNatHuella = -1;
 void ponEventosNativos(Game& g) { if (gNatCaja >= 0) { g.aot[gNatCaja] = natMb; g.aotEnabled = true; } if (gNatSuelo >= 0) { g.aot[gNatSuelo] = natSuelo; g.aotEnabled = true; } if (gNatHuella >= 0) g.aot[gNatHuella] = natHuella;
-    if (gAtajos && !std::getenv("VS_SINVER") && gNatVer >= 0 && g.aot[gNatVer] != natVer) { gVerOrig = g.aot[gNatVer]; g.aot[gNatVer] = natVer; g.aotEnabled = true; }
     if (gAtajos && gNatResto >= 0) { g.aot[gNatResto] = natResto; g.aotEnabled = true; }
     if (gAtajos && !std::getenv("VS_SINTRAD") && gNatTrad >= 0 && g.aot[gNatTrad] != natTrad) { gTradOrig = g.aot[gNatTrad]; g.aot[gNatTrad] = natTrad; g.aotEnabled = true; }
     if (gAtajos && gNatBorde >= 0 && g.aot[gNatBorde] != natBorde) { logf("[atajos] textos con borde en C++\n"); gBordeOrig = g.aot[gNatBorde]; g.aot[gNatBorde] = natBorde; g.aotEnabled = true; } if (gAtajos && gNatBordeT >= 0 && g.aot[gNatBordeT] != natBordeT) { gBordeTOrig = g.aot[gNatBordeT]; g.aot[gNatBordeT] = natBordeT; g.aotEnabled = true; }
@@ -444,7 +435,7 @@ void ponNativos(Game& g, bool si) {
     for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "scr_mb") { g.funcs[i] = natMb; g.funcScript[i] = -1; }
         else if (g.d.functions[i] == "scr_chance_value") { gAzar = g.funcScript[i]; g.funcs[i] = azar; } else if (g.d.functions[i] == "scr_bubble_message") { gGlobo[0] = g.funcScript[i]; g.funcs[i] = globo0; } else if (g.d.functions[i] == "talk_message") { gGlobo[1] = g.funcScript[i]; g.funcs[i] = globo1; } else if (g.d.functions[i] == "scr_dialog") { gDialogo = g.funcScript[i]; g.funcs[i] = dialogo; }
     for (size_t i = 0; i < g.d.varNames.size(); i++) if (g.d.varNames[i] == "prev_angle") gPrevAng = (int)i;
-    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Object_o_enemy_Alarm_1") gNatVer = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
+    for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_door_Step_0") gPuertaStep = (int)i; else if (g.d.codes[i].name == "gml_Object_o_garbage_Draw_0") gNatResto = (int)i; else if (g.d.codes[i].name == "gml_Script_scr_translate") gNatTrad = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline") gNatBorde = (int)i; else if (g.d.codes[i].name == "gml_Script_draw_text_outline_transf") gNatBordeT = (int)i;
     if (gPuertaStep >= 0 && gPrevAng >= 0) for (size_t i = 0; i < g.d.functions.size(); i++) if (g.d.functions[i] == "place_meeting" && g.funcs[i]) { gChoque = g.funcs[i]; g.funcs[i] = choquePuerta; }
     for (size_t i = 0; i < g.d.codes.size(); i++) if (g.d.codes[i].name == "gml_Object_o_box_Draw_0") gNatCaja = (int)i; else if (g.d.codes[i].name == "gml_Object_o_player_Draw_0") gJugadorDraw = (int)i; else if (g.d.codes[i].name == "gml_Object_o_staff_drawner_Draw_72") gNatSuelo = (int)i; else if (g.d.codes[i].name == "gml_Object_o_trail_Step_0") gNatHuella = (int)i;   // el primero es el mismo codigo que scr_mb
 }

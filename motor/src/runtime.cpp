@@ -12,6 +12,7 @@
 namespace vs {
 void langInit(Game& g); void langApply(Game& g, int lang);
 extern int gSlowFnWatch; void watchDump(Game& g); extern bool gProfPhaseOnly;   // vm.cpp / mas abajo
+uint64_t gSalaSerie = 0;   // sube en cada entrada o reinicio de sala (fn_12b6.cpp: duerme)
 void geomTouchObj(int obj);   // mas abajo: la geometria de las instancias de obj cambio
 bool (*gChoqueVeto)(Game&, int, int) = nullptr;   // modo dios: choques que no deben ocurrir
 void stepGridsReset();        // mas abajo: olvida las rejillas de colision (cambio de sala)
@@ -1214,7 +1215,7 @@ void gpuDbgMark(const char* what);
 void Game::gotoRoom(int r, bool first) {
     if (gGpuDebug && (gGpuDbgRoom.empty() || gGpuDbgRoom == d.rooms[r].name)) { gGpuDbgUntil = frame + gGpuDebug; char b[160]; std::snprintf(b, sizeof b, "== sala %s (frame %d)\n", d.rooms[r].name.c_str(), frame); gpuDbgWrite(*this, b);
         gfx::finishGpu(); gpuDbgWrite(*this, "  [cambio de sala: gpu ok]\n"); }
-    stepGridsReset();
+    stepGridsReset(); gSalaSerie++;
     if (r < 0 || r >= (int)d.rooms.size()) { warnOnce("room invalida " + std::to_string(r)); return; }
     gSlowFnWatch = perfVerbose ? 2 : 0;   // desglose por funcion/script: solo con save/perfverbose (cronometrar cuesta)
     double tA = profNow(), tB = tA, tC = tA, tD = tA;
